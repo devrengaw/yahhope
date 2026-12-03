@@ -1,19 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { X, RefreshCw, ArrowRightLeft, Heart, Repeat, DollarSign, Target, EyeOff } from 'lucide-react';
-import { Transaction, TransactionCategory, TransactionType } from '../../../lib/mockData';
+import { X, RefreshCw, ArrowRightLeft, Heart, Repeat, DollarSign, Target, EyeOff, FolderKanban } from 'lucide-react';
+import { Transaction, TransactionCategory, TransactionType, Project } from '../../../lib/mockData';
 import { CategorySelectWithCreate } from './CategorySelectWithCreate';
 import { getMznToBrlRate, ExchangeRateResult } from '../../../services/currencyService';
 import { Campaign } from '../../../contexts/FundraisingContext';
+import { PROJECT_OWN_INCOME_TAG } from '../../../services/financeTransactionService';
 import { cn } from '../../../lib/utils';
 
 interface TransactionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (transaction: Omit<Transaction, 'id'> & { rulerTarget?: 'auto' | 'excluded' | string }) => void;
+  onSave: (transaction: Omit<Transaction, 'id'> & { rulerTarget?: 'auto' | 'excluded' | string; id?: string }) => void;
   categories: TransactionCategory[];
   onAddCategory?: (category: TransactionCategory) => void;
   defaultType?: TransactionType;
   campaigns?: Campaign[];
+  projects?: Project[];
+  defaultModule?: string;
+  lockModule?: boolean;
+  editingTransaction?: Transaction | null;
 }
 
 export function TransactionModal({
@@ -23,9 +28,14 @@ export function TransactionModal({
   categories,
   onAddCategory,
   defaultType = 'income',
-  campaigns = []
+  campaigns = [],
+  projects = [],
+  defaultModule = 'global',
+  lockModule = false,
+  editingTransaction = null
 }: TransactionModalProps) {
   const [type, setType] = useState<TransactionType>(defaultType);
+  const [selectedModule, setSelectedModule] = useState<string>(defaultModule);
   const [incomeOrigin, setIncomeOrigin] = useState<'doacao' | 'padrinho' | 'mantenedor'>('doacao');
   const [rulerTarget, setRulerTarget] = useState<'auto' | 'excluded' | string>('auto');
   const [description, setDescription] = useState('');
@@ -47,8 +57,42 @@ export function TransactionModal({
 
   useEffect(() => {
     if (isOpen) {
-      setType(defaultType);
-      setRulerTarget('auto');
+      if (editingTransaction) {
+        setType(editingTransaction.type);
+        setSelectedModule(editingTransaction.module || 'global');
+        setDescription(editingTransaction.description || '');
+        const isMzn = editingTransaction.currency === 'MZN' && editingTransaction.original_amount;
+        setCurrency(isMzn ? 'MZN' : 'BRL');
+        setAmount(isMzn ? String(editingTransaction.original_amount) : String(editingTransaction.amount || ''));
+        setAmountBrl(isMzn ? String(editingTransaction.amount || '') : '');
+        setAmountMzn('');
+        setIsCustomConversion(Boolean(isMzn));
+        setCategoryId(editingTransaction.category_id || '');
+        setDate((editingTransaction.date || new Date().toISOString()).split('T')[0]);
+        setAccount(editingTransaction.account || 'Conta Principal');
+        setStatus(editingTransaction.status || 'completed');
+        setExpenseType(editingTransaction.expense_type || 'variable');
+        setRecurrence(editingTransaction.recurrence || 'none');
+        const notes = editingTransaction.notes || '';
+        const campMatch = notes.match(/\[CAMPANHA:([^\]]+)\]/);
+        if (notes.includes('[FORA_DA_REGUA]')) setRulerTarget('excluded');
+        else if (campMatch) setRulerTarget(campMatch[1]);
+        else setRulerTarget('auto');
+      } else {
+        setType(defaultType);
+        setSelectedModule(defaultModule || 'global');
+        setDescription('');
+        setAmount('');
+        setAmountBrl('');
+        setAmountMzn('');
+        setIsCustomConversion(false);
+        setCurrency('BRL');
+        setCategoryId('');
+        setDate(new Date().toISOString().split('T')[0]);
+        setAccount('Conta Principal');
+        setStatus('completed');
+        setRulerTarget('auto');
+      }
       setIsLoadingRate(true);
       getMznToBrlRate()
         .then(info => {
@@ -61,7 +105,7 @@ export function TransactionModal({
         .catch(err => console.warn('Erro ao obter cotação:', err))
         .finally(() => setIsLoadingRate(false));
     }
-  }, [isOpen, defaultType]);
+  }, [isOpen, defaultType, defaultModule, editingTransaction]);
 
   const handleRefreshRate = async () => {
     setIsLoadingRate(true);
@@ -207,20 +251,20 @@ export function TransactionModal({
     let baseDesc = description.trim();
     let effectiveCatId = categoryId;
     if (type === 'income') {
-      if (incomeOrigin === 'padrinho') {
+      if (!editingTransaction && incomeOrigin === 'padrinho') {
         if (!baseDesc.toLowerCase().includes('apadrinh') && !baseDesc.toLowerCase().includes('padrinho')) {
           baseDesc = `Apadrinhamento - ${baseDesc}`;
         }
         if (!effectiveCatId) effectiveCatId = 'cat_sponsorship';
-      } else if (incomeOrigin === 'mantenedor') {
+      } else if (!editingTransaction && incomeOrigin === 'mantenedor') {
         if (!baseDesc.toLowerCase().includes('mantenedor')) {
           baseDesc = `Mantenedor Mensal - ${baseDesc}`;
         }
-        if (!effectiveCatId) effectiveCatId = 'cat_donations';
+        if (!effectiveCatId) effectiveCatId = 'cat_donation';
       } else {
         if (!effectiveCatId) {
           const defaultIncCat = localCategories.find(c => c.type === 'income');
-          effectiveCatId = defaultIncCat?.id || 'cat_donations';
+          effectiveCatId = defaultIncCat?.id || 'cat_donation';
         }
       }
     } else if (!effectiveCatId) {
@@ -243,9 +287,14 @@ export function TransactionModal({
           : ''
         : '';
 
-    const combinedNotes = [mznNote, rulerNote].filter(Boolean).join(' ') || undefined;
+    // Marca explicitamente como Entrada Própria quando for receita direta de um projeto (sem sair do Caixa Geral)
+    const isProjectOwnIncome = type === 'income' && selectedModule && selectedModule !== 'global';
+    const projectIncomeTag = isProjectOwnIncome ? PROJECT_OWN_INCOME_TAG : '';
+
+    const combinedNotes = [projectIncomeTag, mznNote, rulerNote].filter(Boolean).join(' ') || undefined;
 
     onSave({
+      ...(editingTransaction ? { id: editingTransaction.id } : {}),
       description: baseDesc + currencySuffix,
       amount: finalAmountInBrl,
       type,
@@ -253,6 +302,7 @@ export function TransactionModal({
       date,
       status,
       account,
+      module: selectedModule || 'global',
       expense_type: type === 'expense' ? expenseType : undefined,
       recurrence: type === 'expense' ? recurrence : (incomeOrigin === 'mantenedor' || incomeOrigin === 'padrinho' ? 'monthly' : undefined),
       currency: hasMznConversion ? 'MZN' : 'BRL',
@@ -280,8 +330,10 @@ export function TransactionModal({
       <div className="bg-white rounded-[2rem] w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[92vh]">
         <div className="flex items-center justify-between p-6 sm:p-8 border-b border-slate-100 shrink-0">
           <div>
-            <h2 className="text-2xl font-bold text-slate-900">Nova Transação</h2>
-            <p className="text-slate-500 text-sm mt-1">Registre uma entrada ou saída em Reais (R$) e/ou Meticais (MT).</p>
+            <h2 className="text-2xl font-bold text-slate-900">
+              {editingTransaction ? 'Editar Lançamento' : 'Nova Transação'}
+            </h2>
+            <p className="text-slate-500 text-sm mt-1">Registre uma entrada ou saída no Caixa Geral ou em um Projeto específico.</p>
           </div>
           <button 
             onClick={onClose}
@@ -656,6 +708,46 @@ export function TransactionModal({
                 )}
               </div>
             )}
+
+            {/* Destino / Projeto */}
+            <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                  <FolderKanban size={14} className="text-indigo-600" />
+                  Caixa / Projeto de Destino
+                </label>
+                {type === 'income' && selectedModule !== 'global' && (
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 uppercase">
+                    Entrada Própria do Projeto
+                  </span>
+                )}
+              </div>
+              <select
+                value={selectedModule}
+                onChange={e => setSelectedModule(e.target.value)}
+                disabled={lockModule}
+                className="w-full px-4 py-3 bg-white border-2 border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:outline-none focus:border-indigo-500 disabled:opacity-70"
+              >
+                <option value="global">🏛️ Caixa Geral (ONG — Administração Central)</option>
+                <option value="nutrition">🍲 Projeto Casa Nutri</option>
+                <option value="communication">📣 Setor de Comunicação</option>
+                {projects
+                  .filter(p => {
+                    const n = (p.name || '').toLowerCase();
+                    return !n.includes('nutri') && !n.includes('comunica');
+                  })
+                  .map(p => (
+                    <option key={p.id} value={p.id}>
+                      📁 Projeto: {p.name}
+                    </option>
+                  ))}
+              </select>
+              {type === 'income' && selectedModule !== 'global' && (
+                <p className="text-[11px] text-indigo-700 font-medium leading-snug">
+                  Esta entrada vai direto para o caixa do projeto selecionado e soma na receita total da ONG, <strong>sem</strong> descontar do Caixa Geral. (Para transferir dinheiro do Caixa Geral, use o botão <strong>Repasse</strong>.)
+                </p>
+              )}
+            </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>

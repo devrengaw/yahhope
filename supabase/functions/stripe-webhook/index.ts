@@ -622,17 +622,19 @@ async function handleStripeSync(filterEmail?: string) {
       const existingFinTx = (sameDayInvTxs || [])[0];
 
       if (!existingFinTx) {
-        await supabase.from('finance_transactions').insert({
+        const { error: finErr } = await supabase.from('finance_transactions').insert({
           description: `${isPadrinhoInv ? 'Apadrinhamento Mensal Stripe' : 'Mantenedor Mensal Stripe'}${invOrigSuffix} - ${donorName}`,
           amount: invNet,
           original_amount: invGross,
           type: 'income',
-          category_id: isPadrinhoInv ? 'cat_sponsorship' : 'cat_donations',
+          category_id: isPadrinhoInv ? 'cat_sponsorship' : 'cat_donation',
           status: 'completed',
           account: 'Stripe',
+          module: 'global',
           date: invDateIso,
           notes: invNoteTag
         });
+        if (finErr) console.error('[stripe-webhook] Erro ao inserir fatura em finance_transactions:', finErr);
       } else if (Math.abs(Number(existingFinTx.amount) - invNet) > 0.01 || !String(existingFinTx.notes || '').includes('[STRIPE_NET:')) {
         await supabase.from('finance_transactions').update({
           amount: invNet,
@@ -731,7 +733,7 @@ async function handleStripeSync(filterEmail?: string) {
       });
 
       if (!existingFinTx) {
-        await supabase.from('finance_transactions').insert({
+        const { error: chFinErr } = await supabase.from('finance_transactions').insert({
           description: `Doação via Stripe (${paymentMethod === 'pix' ? 'PIX' : 'Cartão'}${chOrigSuffix}) - ${donorName}`,
           amount: chNet,
           original_amount: chGross,
@@ -739,9 +741,11 @@ async function handleStripeSync(filterEmail?: string) {
           category_id: 'cat_donation',
           status: 'completed',
           account: 'Stripe',
+          module: 'global',
           date: paymentDate,
           notes: chNoteTag
         });
+        if (chFinErr) console.error('[stripe-webhook] Erro ao inserir cobrança em finance_transactions:', chFinErr);
       } else if (Math.abs(Number(existingFinTx.amount) - chNet) > 0.01 || !String(existingFinTx.notes || '').includes('[STRIPE_NET:')) {
         await supabase.from('finance_transactions').update({
           amount: chNet,
@@ -969,14 +973,16 @@ serve(async (req) => {
           stripe_subscription_id: session.subscription || null
         })
 
-        if (!isSponsorship && !isMonthly && campaignId) {
-          const newTotal = Number(campaigns[0].current_amount || 0) + sessNet
-          await supabase.from('campaigns').update({
-            current_amount: newTotal,
-            last_reset_at: null
-          }).eq('id', campaignId)
+        if (!isSponsorship && !isMonthly) {
+          if (campaignId && campaigns && campaigns[0]) {
+            const newTotal = Number(campaigns[0].current_amount || 0) + sessNet
+            await supabase.from('campaigns').update({
+              current_amount: newTotal,
+              last_reset_at: null
+            }).eq('id', campaignId)
+          }
 
-          await supabase.from('finance_transactions').insert({
+          const { error: sessFinErr } = await supabase.from('finance_transactions').insert({
             description: `Doação via Stripe (${isPix ? 'PIX' : 'Cartão'})${sessOrigSuffix} - ${donorName}`,
             amount: sessNet,
             original_amount: sessGross,
@@ -984,26 +990,30 @@ serve(async (req) => {
             category_id: 'cat_donation',
             status: 'completed',
             account: 'Stripe',
+            module: 'global',
             date: new Date().toISOString(),
             notes: sessNoteTag
           })
+          if (sessFinErr) console.error('[stripe-webhook] Erro ao inserir doação em finance_transactions:', sessFinErr)
         } else if (isPix && (isSponsorship || isMonthly)) {
           // Pagamentos PIX no Stripe são em modo 'payment' (não geram invoice.payment_succeeded),
           // por isso registramos a entrada líquida diretamente em finance_transactions aqui.
           const pixFinDesc = isSponsorship
             ? `Apadrinhamento PIX Stripe (${planMonths}m • ${quotasCount} ${quotasCount === 1 ? 'criança' : 'crianças'})${sessOrigSuffix} - ${donorName}`
             : `Mantenedor PIX Stripe${sessOrigSuffix} - ${donorName}`
-          await supabase.from('finance_transactions').insert({
+          const { error: pixFinErr } = await supabase.from('finance_transactions').insert({
             description: pixFinDesc,
             amount: sessNet,
             original_amount: sessGross,
             type: 'income',
-            category_id: isSponsorship ? 'cat_sponsorship' : 'cat_donations',
+            category_id: isSponsorship ? 'cat_sponsorship' : 'cat_donation',
             status: 'completed',
             account: 'Stripe',
+            module: 'global',
             date: new Date().toISOString(),
             notes: sessNoteTag
           })
+          if (pixFinErr) console.error('[stripe-webhook] Erro ao inserir PIX em finance_transactions:', pixFinErr)
         }
       }
 
@@ -1129,17 +1139,19 @@ serve(async (req) => {
             stripe_subscription_id: invoice.subscription as string
           })
 
-          await supabase.from('finance_transactions').insert({
+          const { error: invFinErr } = await supabase.from('finance_transactions').insert({
             description: `${isPadrinho ? 'Apadrinhamento Mensal Stripe' : 'Mantenedor Mensal Stripe'}${invOrigSuffix} - ${name}`,
             amount: invNet,
             original_amount: invGross,
             type: 'income',
-            category_id: isPadrinho ? 'cat_sponsorship' : 'cat_donations',
+            category_id: isPadrinho ? 'cat_sponsorship' : 'cat_donation',
             status: 'completed',
             account: 'Stripe',
+            module: 'global',
             date: new Date().toISOString(),
             notes: invNoteTag
           })
+          if (invFinErr) console.error('[stripe-webhook] Erro ao inserir renovação em finance_transactions:', invFinErr)
         }
       }
     }

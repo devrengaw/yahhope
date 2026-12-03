@@ -1,0 +1,26 @@
+{
+  "name": "YAH Hope - Portal do Mantenedor",
+  "short_name": "YAH Hope",
+  "description": "Acompanhe seu impacto, crianças apadrinhadas e contribuições na YAH Hope.",
+  "start_url": "/portal/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#F49853",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

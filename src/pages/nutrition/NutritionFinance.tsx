@@ -118,39 +118,27 @@ export function NutritionFinance() {
   }, [currentMonthKey]);
 
   const stats = useMemo(() => {
-    // 1. Métricas de Todos os Meses (Geral / Acumulado Histórico)
-    const allIncomes = transactions.filter(t => t.type === 'income');
+    // 1. Métricas de Todos os Meses (Geral / Acumulado Histórico Realizado)
+    const allIncomes = transactions.filter(t => t.type === 'income' && t.status === 'completed');
     const allExpenses = transactions.filter(t => t.type === 'expense');
+    const allCompletedExpenses = allExpenses.filter(t => t.status === 'completed');
 
     const totalIncome = allIncomes.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-    const totalExpense = allExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-    const totalExpenseMzn = allExpenses
+    const totalExpense = allCompletedExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const totalExpenseMzn = allCompletedExpenses
       .filter(t => t.currency === 'MZN')
-      .reduce((acc, t) => acc + (t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : t.amount)), 0);
+      .reduce((acc, t) => acc + (t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : 0)), 0);
     const totalBalance = totalIncome - totalExpense;
 
-    // 2. Métricas do Mês Atual (Operacional do Mês)
-    const fixedExpenses = allExpenses.filter(t => t.expense_type === 'fixed');
-    const monthlyEquivalentFixed = fixedExpenses.reduce((acc, t) => {
-      const rec = t.recurrence || 'monthly';
-      if (rec === 'bimonthly') return acc + (t.amount / 2);
-      if (rec === 'quarterly') return acc + (t.amount / 3);
-      if (rec === 'semiannual') return acc + (t.amount / 6);
-      if (rec === 'yearly') return acc + (t.amount / 12);
-      return acc + t.amount;
-    }, 0);
+    // 2. Métricas do Mês Atual (Operacional do Mês — fixos escopados ao mês atual, sem multiplicar por N meses)
+    const fixedExpenses = allExpenses.filter(
+      t => t.expense_type === 'fixed' && t.date && t.date.startsWith(currentMonthKey)
+    );
+    const monthlyEquivalentFixed = fixedExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
     const monthlyEquivalentFixedMzn = fixedExpenses
       .filter(t => t.currency === 'MZN')
-      .reduce((acc, t) => {
-        const val = t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : t.amount);
-        const rec = t.recurrence || 'monthly';
-        if (rec === 'bimonthly') return acc + (val / 2);
-        if (rec === 'quarterly') return acc + (val / 3);
-        if (rec === 'semiannual') return acc + (val / 6);
-        if (rec === 'yearly') return acc + (val / 12);
-        return acc + val;
-      }, 0);
+      .reduce((acc, t) => acc + (t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : 0)), 0);
 
     const currentMonthVariables = allExpenses.filter(t => 
       t.expense_type === 'variable' && 
@@ -159,7 +147,7 @@ export function NutritionFinance() {
     const monthlyVariable = currentMonthVariables.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
     const monthlyVariableMzn = currentMonthVariables
       .filter(t => t.currency === 'MZN')
-      .reduce((acc, t) => acc + (t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : t.amount)), 0);
+      .reduce((acc, t) => acc + (t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : 0)), 0);
 
     const monthlyExpense = monthlyEquivalentFixed + monthlyVariable;
     const monthlyExpenseMzn = monthlyEquivalentFixedMzn + monthlyVariableMzn;
@@ -202,11 +190,42 @@ export function NutritionFinance() {
       });
   }, [transactions, filterType, searchTerm]);
 
-  const handleSaveTransaction = async (newTx: Omit<Transaction, 'id'>) => {
-    const { error } = await supabase.from('finance_transactions').insert([{ ...newTx, module: 'nutrition' }]);
+  const handleSaveTransaction = async (
+    newTx: Omit<Transaction, 'id'> & { rulerTarget?: string; id?: string }
+  ) => {
+    const basePayload: any = {
+      description: newTx.description,
+      amount: Number(newTx.amount),
+      type: newTx.type,
+      category_id: newTx.category_id || null,
+      date: newTx.date,
+      status: newTx.status || 'completed',
+      account: newTx.account || 'Conta Projetos',
+      module: 'nutrition',
+      ...(newTx.expense_type ? { expense_type: newTx.expense_type } : {}),
+      ...(newTx.recurrence ? { recurrence: newTx.recurrence } : {})
+    };
+    const fullPayload: any = {
+      ...basePayload,
+      currency: newTx.currency || 'BRL',
+      ...(newTx.original_amount !== undefined ? { original_amount: newTx.original_amount } : {}),
+      ...(newTx.exchange_rate !== undefined ? { exchange_rate: newTx.exchange_rate } : {}),
+      ...(newTx.notes ? { notes: newTx.notes } : {})
+    };
+
+    let { data, error } = await supabase.from('finance_transactions').insert([fullPayload]).select();
+    if (error && error.message?.includes('column')) {
+      const retry = await supabase.from('finance_transactions').insert([basePayload]).select();
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) {
       console.error('Error saving transaction:', error);
-      alert('Erro ao salvar transação');
+      alert('Erro ao salvar transação: ' + error.message);
+      return;
+    }
+    if (data && data[0]) {
+      setTransactions(prev => [data[0] as Transaction, ...prev]);
     }
   };
 
@@ -300,10 +319,19 @@ export function NutritionFinance() {
               </button>
             )}
 
+            {/* Nova Entrada Própria */}
+            <button
+              onClick={() => setIsTxModalOpen(true)}
+              className="flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-white border-2 border-emerald-200 hover:border-emerald-400 text-emerald-800 rounded-2xl font-bold text-sm shadow-sm hover:bg-emerald-50 transition-all active:scale-95 cursor-pointer"
+            >
+              <Plus size={18} />
+              Entrada Própria
+            </button>
+
             {/* Novo Gasto */}
             <button 
               onClick={() => { setExpenseModalType('fixed'); setIsExpenseModalOpen(true); }}
-              className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-2xl font-bold text-sm shadow-xl shadow-emerald-600/20 hover:bg-emerald-700 transition-all active:scale-95"
+              className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-2xl font-bold text-sm shadow-xl shadow-emerald-600/20 hover:bg-emerald-700 transition-all active:scale-95 cursor-pointer"
             >
               <Plus size={20} />
               Novo Gasto Nutrição
@@ -636,6 +664,9 @@ export function NutritionFinance() {
           onClose={() => setIsTxModalOpen(false)}
           onSave={handleSaveTransaction}
           categories={categories}
+          defaultType="income"
+          defaultModule="nutrition"
+          lockModule
         />
 
         <ExpenseModal
@@ -644,6 +675,8 @@ export function NutritionFinance() {
           onSave={handleSaveExpense}
           categories={categories}
           defaultExpenseType={expenseModalType}
+          defaultModule="nutrition"
+          lockModule
           onAddCategory={(newCat) => setCategories(prev => [...prev.filter(c => c.id !== newCat.id), newCat])}
         />
 

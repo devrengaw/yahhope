@@ -4,6 +4,117 @@ import { ExpensePayload } from '../components/admin/finance/ExpenseModal';
 
 const LOCAL_STORAGE_PREFIX = 'yah_finance_transactions_';
 
+export const PROJECT_OWN_INCOME_TAG = '[ENTRADA_PROPRIA]';
+export const INTERNAL_REPASSE_TAG = '[REPASSE_INTERNO]';
+
+/**
+ * Identifica se uma transação é um repasse interno (saída do Caixa Central -> entrada no Projeto).
+ * Entradas de projetos marcadas com [ENTRADA_PROPRIA] NÃO são repasses internos.
+ */
+export function isInternalRepasseTransaction(t: {
+  type?: string;
+  module?: string | null;
+  notes?: string | null;
+  description?: string | null;
+}): boolean {
+  if (t.type !== 'income') return false;
+  const mod = (t.module || '').trim().toLowerCase();
+  if (!mod || mod === 'global') return false;
+  const notes = (t.notes || '').toUpperCase();
+  if (notes.includes(PROJECT_OWN_INCOME_TAG)) return false;
+  return true;
+}
+
+/**
+ * Identifica se uma transação é uma Entrada Própria de um projeto (receita direta do projeto,
+ * sem sair do Caixa Central).
+ */
+export function isProjectOwnIncomeTransaction(t: {
+  type?: string;
+  module?: string | null;
+  notes?: string | null;
+}): boolean {
+  if (t.type !== 'income') return false;
+  const mod = (t.module || '').trim().toLowerCase();
+  if (!mod || mod === 'global') return false;
+  return (t.notes || '').toUpperCase().includes(PROJECT_OWN_INCOME_TAG);
+}
+
+/**
+ * Retorna a chave do mês local no formato 'YYYY-MM'.
+ */
+export function getLocalMonthKey(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Diferença em meses entre duas chaves 'YYYY-MM'.
+ */
+export function getMonthDiff(fromMonthKey: string, toMonthKey: string): number {
+  const [fy, fm] = fromMonthKey.split('-').map(Number);
+  const [ty, tm] = toMonthKey.split('-').map(Number);
+  if (!fy || !fm || !ty || !tm) return 0;
+  return (ty - fy) * 12 + (tm - fm);
+}
+
+/**
+ * Verifica se uma recorrência deve ser gerada no mês atual com base na última ocorrência.
+ */
+export function isRecurrenceDueInMonth(recurrence: string | undefined, fromMonthKey: string, toMonthKey: string): boolean {
+  const diff = getMonthDiff(fromMonthKey, toMonthKey);
+  if (diff <= 0) return false;
+  switch (recurrence || 'monthly') {
+    case 'none':
+      return false;
+    case 'bimonthly':
+      return diff >= 2 && diff % 2 === 0;
+    case 'quarterly':
+      return diff >= 3 && diff % 3 === 0;
+    case 'semiannual':
+      return diff >= 6 && diff % 6 === 0;
+    case 'yearly':
+      return diff >= 12 && diff % 12 === 0;
+    case 'monthly':
+    default:
+      return diff >= 1;
+  }
+}
+
+/**
+ * Calcula o custo fixo mensal sem multiplicar por N meses históricos.
+ * - Quando `selectedMonth` é um mês específico ('YYYY-MM'), soma os fixos daquele mês.
+ * - Quando `selectedMonth === 'all'`, deduplica por template (descrição + módulo + conta),
+ *   usando o valor mais recente de cada custo fixo.
+ */
+export function calculateMonthlyFixedTotal(expenses: Transaction[], selectedMonth: string = 'all'): number {
+  const fixedOnly = expenses.filter(t => t.type === 'expense' && t.expense_type === 'fixed');
+  if (selectedMonth && selectedMonth !== 'all') {
+    return fixedOnly
+      .filter(t => (t.date || '').substring(0, 7) === selectedMonth)
+      .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+  }
+  const latestByTemplate = new Map<string, Transaction>();
+  fixedOnly.forEach(t => {
+    const key = `${(t.description || '').trim().toLowerCase()}:::${(t.module || 'global').trim().toLowerCase()}:::${(t.account || '').trim().toLowerCase()}`;
+    const existing = latestByTemplate.get(key);
+    if (!existing || (t.date || '') > (existing.date || '')) {
+      latestByTemplate.set(key, t);
+    }
+  });
+  return Array.from(latestByTemplate.values()).reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+}
+
+/**
+ * Monta uma data válida 'YYYY-MM-DD' respeitando o último dia real do mês (evita 2026-02-31).
+ */
+export function buildSafeMonthDate(monthKey: string, desiredDay: number): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m) return `${monthKey}-01`;
+  const lastDay = new Date(y, m, 0).getDate();
+  const safeDay = Math.max(1, Math.min(desiredDay || 1, lastDay));
+  return `${y}-${String(m).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+}
+
 /**
  * Lê as transações armazenadas localmente como backup ou offline.
  */
@@ -328,18 +439,18 @@ export async function ensureCurrentMonthRecurringTransactions(
 
       if (!alreadyExistsInCurrentMonth) {
         const templateMonth = template.date ? template.date.substring(0, 7) : '';
-        if (templateMonth && templateMonth < currentMonthKey) {
+        if (templateMonth && isRecurrenceDueInMonth(template.recurrence || 'monthly', templateMonth, currentMonthKey)) {
           let dueDay = template.due_day || 10;
           if (!template.due_day && template.date) {
             const parts = template.date.split('-');
             if (parts.length === 3) {
               const parsedDay = parseInt(parts[2], 10);
               if (!isNaN(parsedDay) && parsedDay >= 1 && parsedDay <= 31) {
-                dueDay = Math.min(parsedDay, 28);
+                dueDay = parsedDay;
               }
             }
           }
-          const newDate = `${currentMonthKey}-${String(dueDay).padStart(2, '0')}`;
+          const newDate = buildSafeMonthDate(currentMonthKey, dueDay);
 
           const basePayload: any = {
             description: template.description,
@@ -428,8 +539,7 @@ export async function ensureCurrentMonthRecurringTransactions(
               }
             }
           }
-          const newDate = `${currentMonthKey}-${String(recDay).padStart(2, '0')}`;
-          const isSettled = currentDay >= recDay || currentDay >= 15;
+          const newDate = buildSafeMonthDate(currentMonthKey, recDay);
 
           const isSp = template.category_id === 'cat_sponsorship' ||
             (template.description || '').toLowerCase().includes('apadrinh') ||
@@ -444,7 +554,7 @@ export async function ensureCurrentMonthRecurringTransactions(
             type: 'income',
             category_id: template.category_id || 'cat_sponsorship',
             date: newDate,
-            status: isSettled ? 'completed' : 'pending',
+            status: 'pending', // Começa pendente até a confirmação real do pagamento
             account: template.account || 'Cartão de Crédito',
             module: template.module || 'global'
           };
@@ -537,7 +647,7 @@ export async function fetchModuleTransactions(moduleName: string = 'nutrition'):
     const dbIds = new Set(txs.map(t => t.id));
     
     // Itens locais que ainda não estão no banco (ex: salvos offline ou com id local_)
-    const pendingLocal = localList.filter(l => !dbIds.has(l.id) && l.id.startsWith('local_tx_'));
+    const pendingLocal = localList.filter(l => !dbIds.has(l.id) && l.id.startsWith('local_'));
 
     // Atualiza local storage com o que veio do banco + pendentes locais
     const merged = [
@@ -569,7 +679,7 @@ export async function fetchModuleTransactions(moduleName: string = 'nutrition'):
  */
 export async function deleteModuleTransaction(id: string, moduleName: string = 'nutrition') {
   try {
-    if (!id.startsWith('local_tx_')) {
+    if (!id.startsWith('local_')) {
       await supabase.from('finance_transactions').delete().eq('id', id);
     }
   } catch (e) {
@@ -589,7 +699,7 @@ export async function toggleModuleTransactionStatus(
   moduleName: string = 'nutrition'
 ) {
   try {
-    if (!id.startsWith('local_tx_')) {
+    if (!id.startsWith('local_')) {
       await supabase.from('finance_transactions').update({ status: nextStatus }).eq('id', id);
     }
   } catch (e) {
@@ -608,18 +718,19 @@ export async function updateModuleTransactionPayment(
   updates: {
     status?: 'completed' | 'pending';
     amount?: number;
-    original_amount?: number;
-    exchange_rate?: number;
+    original_amount?: number | null;
+    exchange_rate?: number | null;
     currency?: 'BRL' | 'MZN';
     date?: string;
     notes?: string;
     category_id?: string;
     description?: string;
+    module?: string;
   },
   moduleName: string = 'nutrition'
 ) {
   try {
-    if (!id.startsWith('local_tx_')) {
+    if (!id.startsWith('local_')) {
       const payload: any = {
         ...(updates.status ? { status: updates.status } : {}),
         ...(updates.amount !== undefined ? { amount: updates.amount } : {}),
@@ -627,13 +738,14 @@ export async function updateModuleTransactionPayment(
         ...(updates.date ? { date: updates.date } : {}),
         ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
         ...(updates.category_id !== undefined ? { category_id: updates.category_id } : {}),
-        ...(updates.description ? { description: updates.description } : {})
+        ...(updates.description ? { description: updates.description } : {}),
+        ...(updates.module !== undefined ? { module: updates.module } : {})
       };
 
       let { error } = await supabase.from('finance_transactions').update({
         ...payload,
-        ...(updates.original_amount !== undefined ? { original_amount: updates.original_amount } : {}),
-        ...(updates.exchange_rate !== undefined ? { exchange_rate: updates.exchange_rate } : {})
+        ...('original_amount' in updates ? { original_amount: updates.original_amount ?? null } : {}),
+        ...('exchange_rate' in updates ? { exchange_rate: updates.exchange_rate ?? null } : {})
       }).eq('id', id);
 
       if (error && error.message?.includes('column')) {
@@ -644,6 +756,6 @@ export async function updateModuleTransactionPayment(
     console.warn('Erro ao atualizar pagamento no Supabase:', e);
   } finally {
     const localList = getLocalTransactions(moduleName);
-    setLocalTransactions(moduleName, localList.map(t => t.id === id ? { ...t, ...updates } : t));
+    setLocalTransactions(moduleName, localList.map(t => t.id === id ? { ...t, ...updates } as Transaction : t));
   }
 }

@@ -4,6 +4,13 @@ import { cn } from '../../../lib/utils';
 import { Transaction, TransactionCategory } from '../../../pages/admin/Finance';
 import { Project } from '../../../lib/mockData';
 import { getMznToBrlRate, ExchangeRateResult } from '../../../services/currencyService';
+import {
+  INTERNAL_REPASSE_TAG,
+  isInternalRepasseTransaction,
+  calculateMonthlyFixedTotal,
+  getLocalMonthKey
+} from '../../../services/financeTransactionService';
+import { getLocalPaymentAccounts } from '../../../services/paymentAccountService';
 
 export interface RepassePayload {
   projectName: string;
@@ -30,6 +37,7 @@ interface ProjectRepasseModalProps {
   transactions?: Transaction[];
   availableCentralCash?: number;
   lockModule?: boolean;
+  selectedMonth?: string;
 }
 
 export function ProjectRepasseModal({
@@ -42,7 +50,8 @@ export function ProjectRepasseModal({
   projects = [],
   transactions = [],
   availableCentralCash,
-  lockModule = false
+  lockModule = false,
+  selectedMonth
 }: ProjectRepasseModalProps) {
   const [selectedModule, setSelectedModule] = useState<string>(defaultModule);
   const [currency, setCurrency] = useState<'BRL' | 'MZN'>('BRL');
@@ -68,42 +77,30 @@ export function ProjectRepasseModal({
     return mod;
   };
 
-  // Cálculo automático de cobertura e sugestão inteligente para o projeto selecionado no mês vigente
+  // Cálculo automático de cobertura e sugestão inteligente para o projeto selecionado no mês
   const moduleSummary = useMemo(() => {
-    const now = new Date();
-    const curMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const curMonthKey = selectedMonth && selectedMonth !== 'all' ? selectedMonth : getLocalMonthKey();
     const modNameLower = getModuleDisplayName(selectedModule).toLowerCase();
 
-    // Repasses enviados a este módulo no mês atual
+    // Repasses internos enviados a este módulo no mês de referência
     const repassedMonth = transactions
       .filter(t => {
-        if (t.type !== 'income') return false;
+        if (!isInternalRepasseTransaction(t)) return false;
         const tMod = (t.module || '').toLowerCase();
         const tDesc = (t.description || '').toLowerCase();
-        const isRep = (tMod !== 'global' && tMod !== '') || tDesc.includes('repasse');
-        if (!isRep) return false;
         const matchesMod = tMod === selectedModule.toLowerCase() || tDesc.includes(modNameLower);
         return matchesMod && (t.date || '').startsWith(curMonthKey);
       })
       .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
-    // Custos fixos (amortizados) + variáveis do mês deste módulo
+    // Custos fixos (escopados ao mês, sem multiplicar por N meses) + variáveis do mês deste módulo
     const moduleExpenses = transactions.filter(t => {
       if (t.type !== 'expense') return false;
       const tMod = (t.module || '').toLowerCase();
       return tMod === selectedModule.toLowerCase();
     });
 
-    const fixedMonthlyCost = moduleExpenses
-      .filter(t => t.expense_type === 'fixed')
-      .reduce((acc, t) => {
-        const rec = t.recurrence || 'monthly';
-        if (rec === 'bimonthly') return acc + t.amount / 2;
-        if (rec === 'quarterly') return acc + t.amount / 3;
-        if (rec === 'semiannual') return acc + t.amount / 6;
-        if (rec === 'yearly') return acc + t.amount / 12;
-        return acc + t.amount;
-      }, 0);
+    const fixedMonthlyCost = calculateMonthlyFixedTotal(moduleExpenses, curMonthKey);
 
     const variableMonthCost = moduleExpenses
       .filter(t => t.expense_type !== 'fixed' && (t.date || '').startsWith(curMonthKey))
@@ -128,7 +125,7 @@ export function ProjectRepasseModal({
       repassedMonth,
       remainingToCover
     };
-  }, [selectedModule, transactions, projects]);
+  }, [selectedModule, transactions, projects, selectedMonth]);
 
   const applySuggestedBrlAmount = (brlVal: number) => {
     if (brlVal <= 0) return;
@@ -288,7 +285,7 @@ export function ProjectRepasseModal({
         date,
         account,
         description: descWithMzn,
-        notes: [notes.trim(), mznNote].filter(Boolean).join(' • ') || undefined,
+        notes: [INTERNAL_REPASSE_TAG, notes.trim(), mznNote].filter(Boolean).join(' • ') || undefined,
         category_id: incomeCat?.id,
         currency: hasMzn ? 'MZN' : 'BRL',
         original_amount: hasMzn ? finalOriginalMzn : undefined,
@@ -622,10 +619,15 @@ export function ProjectRepasseModal({
                   onChange={e => setAccount(e.target.value)}
                   className="w-full pl-10 pr-3 py-3 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="Conta Principal">Conta Principal</option>
-                  <option value="Conta Doações & Padrinhos">Conta Doações & Padrinhos</option>
-                  <option value="Fundo de Reserva">Fundo de Reserva</option>
-                  <option value="Conta Projetos">Conta Projetos</option>
+                  {Array.from(new Set([
+                    'Conta Principal',
+                    'Conta Doações & Padrinhos',
+                    'Fundo de Reserva',
+                    'Conta Projetos',
+                    ...getLocalPaymentAccounts().map(a => a.name)
+                  ])).map(accName => (
+                    <option key={accName} value={accName}>{accName}</option>
+                  ))}
                 </select>
               </div>
             </div>

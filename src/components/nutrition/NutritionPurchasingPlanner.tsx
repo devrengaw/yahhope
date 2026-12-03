@@ -474,13 +474,15 @@ export function NutritionPurchasingPlanner({ onRefreshFinance }: NutritionPurcha
   const handleApplyCalculatorPrice = async () => {
     if (!calculatorItem || calculatedUnitPrice <= 0) return;
     try {
-      await updateItem(calculatorItem.id, {
+      const ok = await updateItem(calculatorItem.id, {
         purchase_price: calculatedUnitPrice,
         currency: 'MZN'
       });
-      setToastMessage(`Preço unitário de ${calculatorItem.name} atualizado para ${calculatedUnitPrice.toFixed(2)} MT com sucesso!`);
-      setCalculatorItem(null);
-      setTimeout(() => setToastMessage(null), 4000);
+      if (ok) {
+        setToastMessage(`Preço unitário de ${calculatorItem.name} atualizado para ${calculatedUnitPrice.toFixed(2)} MT com sucesso!`);
+        setCalculatorItem(null);
+        setTimeout(() => setToastMessage(null), 4000);
+      }
     } catch (e) {
       console.error(e);
       alert('Erro ao atualizar preço unitário.');
@@ -504,14 +506,16 @@ export function NutritionPurchasingPlanner({ onRefreshFinance }: NutritionPurcha
 
     setIsUpdatingPrice(true);
     try {
-      await updateItem(itemId, {
+      const ok = await updateItem(itemId, {
         purchase_price: newPrice,
         currency: 'MZN'
       });
-      const updatedItem = items.find(i => i.id === itemId);
-      setToastMessage(`Preço unitário de ${updatedItem?.name || 'insumo'} atualizado para ${newPrice.toFixed(2)} MT! Todos os kits foram recalculados.`);
-      setEditingItemId(null);
-      setTimeout(() => setToastMessage(null), 4000);
+      if (ok) {
+        const updatedItem = items.find(i => i.id === itemId);
+        setToastMessage(`Preço unitário de ${updatedItem?.name || 'insumo'} atualizado para ${newPrice.toFixed(2)} MT! Todos os kits foram recalculados.`);
+        setEditingItemId(null);
+        setTimeout(() => setToastMessage(null), 4000);
+      }
     } catch (err) {
       console.error('Erro ao atualizar preço unitário:', err);
       alert('Erro ao atualizar preço unitário no banco.');
@@ -744,7 +748,7 @@ export function NutritionPurchasingPlanner({ onRefreshFinance }: NutritionPurcha
         if (!currentInvItem) continue;
 
         const newQty = currentInvItem.quantity + pItem.quantity;
-        updateItem(pItem.itemId, {
+        await updateItem(pItem.itemId, {
           quantity: newQty,
           purchase_price: pItem.unitPrice > 0 ? pItem.unitPrice : currentInvItem.purchase_price,
           currency: 'MZN'

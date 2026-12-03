@@ -45,12 +45,18 @@ import { SponsorshipQuotasManager } from '../../components/admin/finance/Sponsor
 import { MonthlyExpensesManager } from '../../components/admin/finance/MonthlyExpensesManager';
 import { ExpenseModal, ExpensePayload } from '../../components/admin/finance/ExpenseModal';
 import { ProjectRepasseModal, RepassePayload } from '../../components/admin/finance/ProjectRepasseModal';
+import { ProjectFinancialModal } from '../../components/admin/finance/ProjectFinancialModal';
 import { Accountability2026Manager } from '../../components/admin/finance/Accountability2026Manager';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { useFundraising, saveStoredRulerLink } from '../../contexts/FundraisingContext';
 import { cn } from '../../lib/utils';
 import { isSpamFinanceTransaction, purgeSpamFinanceTransactions, deduplicateFinanceTransactions } from '../../utils/userCleanup';
-import { ensureCurrentMonthRecurringTransactions } from '../../services/financeTransactionService';
+import {
+  ensureCurrentMonthRecurringTransactions,
+  isInternalRepasseTransaction,
+  isProjectOwnIncomeTransaction,
+  calculateMonthlyFixedTotal
+} from '../../services/financeTransactionService';
 import { Project } from '../../lib/mockData';
 import { 
   getLocalCategories, 
@@ -210,13 +216,17 @@ export function Finance() {
   // Modais
   const [isTxModalOpen, setIsTxModalOpen] = useState(false);
   const [txModalDefaultType, setTxModalDefaultType] = useState<'income' | 'expense'>('income');
+  const [txDefaultModule, setTxDefaultModule] = useState<string>('global');
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [expenseModalType, setExpenseModalType] = useState<'fixed' | 'variable'>('fixed');
+  const [expenseDefaultModule, setExpenseDefaultModule] = useState<string>('global');
   const [isRepasseModalOpen, setIsRepasseModalOpen] = useState(false);
   const [repasseDefaultModule, setRepasseDefaultModule] = useState<string>('nutrition');
   const [repasseDefaultAmount, setRepasseDefaultAmount] = useState<number | undefined>(undefined);
   const [editingCategory, setEditingCategory] = useState<TransactionCategory | null>(null);
+  const [projectStatementTarget, setProjectStatementTarget] = useState<{ moduleKey: string; name: string } | null>(null);
 
   // Controles de filtro da aba de Entradas & Extrato
   const [filterType, setFilterType] = useState<'income' | 'all' | 'expense'>('income');
@@ -246,13 +256,8 @@ export function Finance() {
   const [editCampTarget, setEditCampTarget] = useState('');
   const [editCampType, setEditCampType] = useState<'monthly' | 'specific'>('monthly');
 
-  // Helper para identificar se uma transação de entrada é um Repasse interno entre caixa central e projeto
-  const isInternalRepasse = (t: Transaction): boolean => {
-    if (t.type !== 'income') return false;
-    const mod = (t.module || 'global').toLowerCase();
-    const desc = (t.description || '').toLowerCase();
-    return (mod !== 'global' && mod !== '') || desc.includes('repasse orçamentário') || desc.startsWith('repasse ');
-  };
+  // Helper unificado para identificar Repasse Interno (diferenciando de Entrada Própria de Projeto)
+  const isInternalRepasse = (t: Transaction): boolean => isInternalRepasseTransaction(t);
 
   // Classificador unificado de origem da transação
   const classifyTransactionOrigin = (t: Transaction): 'padrinhos' | 'mantenedores' | 'doacoes' | 'repasses' | 'expenses' => {
@@ -318,7 +323,8 @@ export function Finance() {
         }
         const updatedTxs = await ensureCurrentMonthRecurringTransactions(cleanTxs);
 
-        // Aplica o cálculo do Valor Líquido Repassado (descontando taxas Stripe) nas transações de entrada
+        // Aplica o cálculo do Valor Líquido Repassado (descontando taxas Stripe) apenas em exibição/cálculo
+        // (sem mutar o banco dentro do fetchData, evitando loop de Realtime e duplicação na régua)
         const netNormalizedTxs = updatedTxs.map(t => {
           if (t.type !== 'income' || isInternalRepasse(t)) return t;
           const gw = resolveTransactionGatewayAmounts(t, activeFeeCfg);
@@ -326,24 +332,6 @@ export function Finance() {
 
           const effectiveAmt = activeFeeCfg.useNetAmountInFinance ? gw.netAmount : gw.grossAmount;
           const nextNotes = buildStripeNetNoteTag(gw.grossAmount, gw.feeAmount, gw.netAmount, t.notes);
-
-          // Se no banco ainda estava salvo com o valor bruto (sem tag STRIPE_NET), persiste o valor líquido no Supabase
-          if (
-            activeFeeCfg.useNetAmountInFinance &&
-            (!gw.isExactFromApi || Math.abs(Number(t.amount) - gw.netAmount) > 0.01) &&
-            t.id &&
-            !t.id.startsWith('local_')
-          ) {
-            supabase
-              .from('finance_transactions')
-              .update({
-                amount: gw.netAmount,
-                original_amount: gw.grossAmount,
-                notes: nextNotes
-              })
-              .eq('id', t.id)
-              .then(() => {}, () => {});
-          }
 
           return {
             ...t,
@@ -425,27 +413,49 @@ export function Finance() {
       return key === selectedMonth;
     };
 
+    // Acumulado real até o fim do mês selecionado (evita "zerar" o caixa na virada do mês)
+    const matchesUpToPeriod = (dateStr?: string) => {
+      if (selectedMonth === 'all') return true;
+      const { key } = parseDateParts(dateStr);
+      return !key || key <= selectedMonth;
+    };
+
     const matchesCurrentMonth = (dateStr?: string) => {
       const { key } = parseDateParts(dateStr);
       return key === currentMonthKey;
     };
 
-    // 1. Entradas Reais Externas (excluindo repasses internos)
+    // 1. Entradas Reais Externas (excluindo repasses internos; separando Realizadas vs Pendentes)
     const allExternalIncomes = transactions.filter(t => t.type === 'income' && !isInternalRepasse(t));
-    const periodExternalIncomes = allExternalIncomes.filter(t => matchesPeriod(t.date));
-    const currentMonthExternalIncomes = allExternalIncomes.filter(t => matchesCurrentMonth(t.date));
+    const allCompletedExternalIncomes = allExternalIncomes.filter(t => t.status === 'completed');
+
+    const periodAllExternalIncomes = allExternalIncomes.filter(t => matchesPeriod(t.date));
+    const periodExternalIncomes = periodAllExternalIncomes.filter(t => t.status === 'completed');
+    const periodPendingIncomes = periodAllExternalIncomes.filter(t => t.status === 'pending');
+
+    const periodCentralIncomes = periodExternalIncomes
+      .filter(t => !isProjectOwnIncomeTransaction(t))
+      .reduce((acc, t) => acc + t.amount, 0);
+    const periodProjectOwnIncomes = periodExternalIncomes
+      .filter(t => isProjectOwnIncomeTransaction(t))
+      .reduce((acc, t) => acc + t.amount, 0);
 
     const periodIncomeTotal = periodExternalIncomes.reduce((acc, t) => acc + t.amount, 0);
+    const periodPendingIncomeTotal = periodPendingIncomes.reduce((acc, t) => acc + t.amount, 0);
+    const periodPendingIncomeCount = periodPendingIncomes.length;
+
     const periodGrossIncomeTotal = periodExternalIncomes.reduce((acc, t) => {
       const gw = resolveTransactionGatewayAmounts(t, gatewayFeeConfig);
       return acc + (gw.isGatewayTx ? gw.grossAmount : t.amount);
     }, 0);
     const periodGatewayFeesTotal = Number(Math.max(0, periodGrossIncomeTotal - periodIncomeTotal).toFixed(2));
 
-    const historicalIncomeTotal = allExternalIncomes.reduce((acc, t) => acc + t.amount, 0);
-    const currentMonthIncomeTotal = currentMonthExternalIncomes.reduce((acc, t) => acc + t.amount, 0);
+    const historicalIncomeTotal = allCompletedExternalIncomes.reduce((acc, t) => acc + t.amount, 0);
+    const currentMonthIncomeTotal = allCompletedExternalIncomes
+      .filter(t => matchesCurrentMonth(t.date))
+      .reduce((acc, t) => acc + t.amount, 0);
 
-    // Breakdown de Entradas no período selecionado
+    // Breakdown de Entradas Realizadas no período selecionado
     const padrinhosIncome = periodExternalIncomes
       .filter(t => classifyTransactionOrigin(t) === 'padrinhos')
       .reduce((acc, t) => acc + t.amount, 0);
@@ -458,7 +468,7 @@ export function Finance() {
       .filter(t => classifyTransactionOrigin(t) === 'doacoes')
       .reduce((acc, t) => acc + t.amount, 0);
 
-    // 2. Repasses para Projetos
+    // 2. Repasses Internos para Projetos
     const allRepasses = transactions.filter(t => isInternalRepasse(t));
     const periodRepasses = allRepasses.filter(t => matchesPeriod(t.date));
     const periodRepassedTotal = periodRepasses.reduce((acc, t) => acc + t.amount, 0);
@@ -480,41 +490,51 @@ export function Finance() {
 
     const periodTotalExpenses = periodCompletedExpenses + periodPendingExpenses;
 
-    // Separação: Despesas diretas do Caixa Central (global) vs Despesas executadas dentro dos Projetos
-    const periodGlobalExpensesCompleted = periodExpenses
-      .filter(t => t.status === 'completed' && (!t.module || t.module === 'global'))
+    // 4. Posição de Caixa ACUMULADA REAL (até o período selecionado — nunca zera na virada do mês)
+    const cumCentralIncomes = allCompletedExternalIncomes
+      .filter(t => matchesUpToPeriod(t.date) && !isProjectOwnIncomeTransaction(t))
       .reduce((acc, t) => acc + t.amount, 0);
 
-    const periodProjectExpensesCompleted = periodExpenses
-      .filter(t => t.status === 'completed' && t.module && t.module !== 'global')
+    const cumProjectOwnIncomes = allCompletedExternalIncomes
+      .filter(t => matchesUpToPeriod(t.date) && isProjectOwnIncomeTransaction(t))
       .reduce((acc, t) => acc + t.amount, 0);
 
-    // 4. Saldos Transparentes:
-    // - Caixa Central Livre (Disponível para alocar/repassar): Entradas Externas - Despesas Globais - Repasses enviados aos projetos
-    const centralAvailableCash = periodIncomeTotal - periodGlobalExpensesCompleted - periodRepassedTotal;
-    // - Saldo Atual dentro dos Projetos: Repasses recebidos pelos projetos - Despesas pagas pelos projetos
-    const projectsInternalBalance = periodRepassedTotal - periodProjectExpensesCompleted;
-    // - Saldo Consolidado Total da Organização (Caixa Central + Projetos): Entradas Externas - Todas as Despesas Pagas
-    const consolidatedCashBalance = periodIncomeTotal - periodCompletedExpenses;
-    const projectedConsolidatedBalance = periodIncomeTotal - periodTotalExpenses;
+    const cumRepassedTotal = allRepasses
+      .filter(t => matchesUpToPeriod(t.date))
+      .reduce((acc, t) => acc + t.amount, 0);
 
-    // 5. Custo Fixo Estrutural Mensal
-    const fixedExpensesList = allExpenses.filter(t => t.expense_type === 'fixed');
-    const fixedExpense = fixedExpensesList.reduce((acc, t) => {
-      const rec = t.recurrence || 'monthly';
-      if (rec === 'bimonthly') return acc + t.amount / 2;
-      if (rec === 'quarterly') return acc + t.amount / 3;
-      if (rec === 'semiannual') return acc + t.amount / 6;
-      if (rec === 'yearly') return acc + t.amount / 12;
-      return acc + t.amount;
-    }, 0);
+    const cumGlobalExpensesCompleted = allExpenses
+      .filter(t => t.status === 'completed' && matchesUpToPeriod(t.date) && (!t.module || t.module === 'global'))
+      .reduce((acc, t) => acc + t.amount, 0);
+
+    const cumProjectExpensesCompleted = allExpenses
+      .filter(t => t.status === 'completed' && matchesUpToPeriod(t.date) && t.module && t.module !== 'global')
+      .reduce((acc, t) => acc + t.amount, 0);
+
+    // - Caixa Central Livre (Disponível para alocar/repassar): Entradas Gerais - Despesas Gerais - Repasses enviados
+    const centralAvailableCash = cumCentralIncomes - cumGlobalExpensesCompleted - cumRepassedTotal;
+    // - Saldo Atual dentro dos Projetos: Repasses recebidos + Entradas Próprias dos projetos - Despesas pagas pelos projetos
+    const projectsInternalBalance = cumRepassedTotal + cumProjectOwnIncomes - cumProjectExpensesCompleted;
+    // - Saldo Consolidado Total da Organização (Caixa Central + Projetos)
+    const consolidatedCashBalance = centralAvailableCash + projectsInternalBalance;
+    // Resultado líquido apenas do mês selecionado
+    const periodNetFlow = periodIncomeTotal - periodCompletedExpenses;
+    const projectedConsolidatedBalance = consolidatedCashBalance - periodPendingExpenses + periodPendingIncomeTotal;
+
+    // 5. Custo Fixo Estrutural Mensal (sem multiplicar por N meses!)
+    const fixedExpense = calculateMonthlyFixedTotal(allExpenses, selectedMonth);
 
     const activeProjects = projects.filter(p => p.status === 'active' || p.status === 'planning');
     const projectsFixedCost = activeProjects.reduce((acc, p) => {
       const pNameLower = (p.name || '').toLowerCase();
       const alreadyInTransactions = allExpenses.some(t => {
         const d = (t.description || '').toLowerCase();
-        return d === `orçamento: ${pNameLower}` || (pNameLower.includes('nutri') && t.module === 'nutrition' && t.expense_type === 'fixed');
+        return (
+          d === `orçamento: ${pNameLower}` ||
+          (pNameLower.includes('nutri') && t.module === 'nutrition' && t.expense_type === 'fixed') ||
+          (pNameLower.includes('comunica') && t.module === 'communication' && t.expense_type === 'fixed') ||
+          (t.module === p.id && t.expense_type === 'fixed')
+        );
       });
       if (alreadyInTransactions) return acc;
       return acc + (Number(p.budget) || 0);
@@ -524,6 +544,10 @@ export function Finance() {
 
     return {
       periodIncomeTotal,
+      periodCentralIncomes,
+      periodProjectOwnIncomes,
+      periodPendingIncomeTotal,
+      periodPendingIncomeCount,
       periodGrossIncomeTotal,
       periodGatewayFeesTotal,
       historicalIncomeTotal,
@@ -543,6 +567,7 @@ export function Finance() {
       centralAvailableCash,
       projectsInternalBalance,
       consolidatedCashBalance,
+      periodNetFlow,
       projectedConsolidatedBalance,
       totalMonthlyFixed,
       fixedExpense,
@@ -560,54 +585,74 @@ export function Finance() {
       return key === selectedMonth;
     };
 
+    const matchesUpToPeriod = (dateStr?: string) => {
+      if (selectedMonth === 'all') return true;
+      const { key } = parseDateParts(dateStr);
+      return !key || key <= selectedMonth;
+    };
+
     const allRepasses = transactions.filter(t => isInternalRepasse(t));
+    const allOwnIncomes = transactions.filter(t => isProjectOwnIncomeTransaction(t) && t.status === 'completed');
     const allExpenses = transactions.filter(t => t.type === 'expense');
 
     const computeModuleStats = (moduleKey: string, nameLabel: string, fallbackBudget: number) => {
       const nameLower = nameLabel.toLowerCase();
-      const repasses = allRepasses.filter(r => {
+      const modKeyLower = moduleKey.toLowerCase();
+
+      const matchesModRepasse = (r: Transaction) => {
         const m = (r.module || '').toLowerCase();
         const d = (r.description || '').toLowerCase();
-        const isMatch = m === moduleKey.toLowerCase() || d.includes(nameLower);
-        return isMatch && matchesPeriod(r.date);
-      });
+        return m === modKeyLower || d.includes(nameLower);
+      };
+
+      const repasses = allRepasses.filter(r => matchesModRepasse(r) && matchesPeriod(r.date));
       const repassed = repasses.reduce((acc, r) => acc + r.amount, 0);
+      const cumRepassed = allRepasses.filter(r => matchesModRepasse(r) && matchesUpToPeriod(r.date)).reduce((acc, r) => acc + r.amount, 0);
+
+      // Entradas próprias do projeto (receita direta sem sair do Caixa Central)
+      const modOwnIncomesAll = allOwnIncomes.filter(t => (t.module || '').toLowerCase() === modKeyLower);
+      const ownIncome = modOwnIncomesAll.filter(t => matchesPeriod(t.date)).reduce((acc, t) => acc + t.amount, 0);
+      const cumOwnIncome = modOwnIncomesAll.filter(t => matchesUpToPeriod(t.date)).reduce((acc, t) => acc + t.amount, 0);
 
       const modExpensesAll = allExpenses.filter(t => {
         const m = (t.module || '').toLowerCase();
         const d = (t.description || '').toLowerCase();
-        return m === moduleKey.toLowerCase() || (moduleKey !== 'nutrition' && moduleKey !== 'communication' && d.includes(nameLower));
+        return m === modKeyLower || (modKeyLower !== 'nutrition' && modKeyLower !== 'communication' && d.includes(nameLower));
       });
 
-      // Custo fixo mensal amortizado deste módulo
-      const fixedMonthly = modExpensesAll
-        .filter(t => t.expense_type === 'fixed')
-        .reduce((acc, t) => {
-          const rec = t.recurrence || 'monthly';
-          if (rec === 'bimonthly') return acc + t.amount / 2;
-          if (rec === 'quarterly') return acc + t.amount / 3;
-          if (rec === 'semiannual') return acc + t.amount / 6;
-          if (rec === 'yearly') return acc + t.amount / 12;
-          return acc + t.amount;
-        }, 0);
+      // Custo fixo mensal deste módulo (corrigido: sem multiplicar por N meses)
+      const fixedMonthly = calculateMonthlyFixedTotal(modExpensesAll, selectedMonth);
 
-      const periodExecExpenses = modExpensesAll
-        .filter(t => matchesPeriod(t.date))
+      const periodExpensesList = modExpensesAll.filter(t => matchesPeriod(t.date));
+      const periodPaidExpenses = periodExpensesList.filter(t => t.status === 'completed').reduce((acc, t) => acc + t.amount, 0);
+      const periodPendingExpenses = periodExpensesList.filter(t => t.status === 'pending').reduce((acc, t) => acc + t.amount, 0);
+      const periodExecExpenses = periodPaidExpenses + periodPendingExpenses;
+
+      const cumPaidExpenses = modExpensesAll
+        .filter(t => t.status === 'completed' && matchesUpToPeriod(t.date))
         .reduce((acc, t) => acc + t.amount, 0);
 
+      const totalProjectInflow = repassed + ownIncome;
       const monthlyTargetDemand = Math.max(fixedMonthly, periodExecExpenses, fallbackBudget);
-      const remainingToRepass = Math.max(0, Number((monthlyTargetDemand - repassed).toFixed(2)));
-      const balanceInProject = repassed - periodExecExpenses;
-      const coveragePct = monthlyTargetDemand > 0 ? Math.min(100, Math.round((repassed / monthlyTargetDemand) * 100)) : (repassed > 0 ? 100 : 0);
+      const remainingToRepass = Math.max(0, Number((monthlyTargetDemand - totalProjectInflow).toFixed(2)));
+      // Saldo real acumulado no projeto (Repasses + Entradas Próprias - Gastos Pagos)
+      const balanceInProject = cumRepassed + cumOwnIncome - cumPaidExpenses;
+      const periodBalance = totalProjectInflow - periodPaidExpenses;
+      const coveragePct = monthlyTargetDemand > 0 ? Math.min(100, Math.round((totalProjectInflow / monthlyTargetDemand) * 100)) : (totalProjectInflow > 0 ? 100 : 0);
 
       return {
         moduleKey,
         name: nameLabel,
         repassed,
-        realExpenses: periodExecExpenses,
+        ownIncome,
+        totalProjectInflow,
+        realExpenses: periodPaidExpenses,
+        pendingExpenses: periodPendingExpenses,
+        periodExecExpenses,
         monthlyTargetDemand,
         remainingToRepass,
         balanceInProject,
+        periodBalance,
         coveragePct,
         repassesCount: repasses.length
       };
@@ -782,7 +827,7 @@ export function Finance() {
   // HANDLERS DE SALVAMENTO E ATUALIZAÇÃO
   // ============================================================================
   const handleSaveTransaction = async (
-    newTx: Omit<Transaction, 'id'> & { rulerTarget?: 'auto' | 'excluded' | string }
+    newTx: Omit<Transaction, 'id'> & { rulerTarget?: 'auto' | 'excluded' | string; id?: string }
   ) => {
     try {
       const basePayload: any = {
@@ -801,10 +846,49 @@ export function Finance() {
       const fullPayload: any = {
         ...basePayload,
         currency: newTx.currency || 'BRL',
-        ...(newTx.original_amount !== undefined ? { original_amount: newTx.original_amount } : {}),
-        ...(newTx.exchange_rate !== undefined ? { exchange_rate: newTx.exchange_rate } : {}),
-        ...(newTx.notes ? { notes: newTx.notes } : {})
+        original_amount: newTx.original_amount ?? null,
+        exchange_rate: newTx.exchange_rate ?? 1,
+        notes: newTx.notes || null
       };
+
+      if (newTx.id) {
+        // Atualização de lançamento existente
+        let { data, error } = await supabase
+          .from('finance_transactions')
+          .update(fullPayload)
+          .eq('id', newTx.id)
+          .select();
+
+        if (error && error.message?.includes('column')) {
+          const retry = await supabase
+            .from('finance_transactions')
+            .update(basePayload)
+            .eq('id', newTx.id)
+            .select();
+          data = retry.data;
+          error = retry.error;
+        }
+        if (error) throw error;
+
+        const updatedTx: Transaction = {
+          ...(data && data[0] ? (data[0] as Transaction) : { id: newTx.id, ...basePayload }),
+          currency: newTx.currency || 'BRL',
+          original_amount: newTx.original_amount,
+          exchange_rate: newTx.exchange_rate,
+          notes: newTx.notes,
+          module: newTx.module || 'global'
+        };
+
+        if (newTx.type === 'income' && newTx.rulerTarget) {
+          saveStoredRulerLink(updatedTx.id, newTx.rulerTarget);
+        }
+
+        setTransactions(prev => prev.map(t => (t.id === updatedTx.id ? updatedTx : t)));
+        if (newTx.type === 'income') {
+          await refreshFundraising();
+        }
+        return;
+      }
 
       let { data, error } = await supabase.from('finance_transactions').insert([fullPayload]).select();
 
@@ -827,7 +911,8 @@ export function Finance() {
         currency: newTx.currency || 'BRL',
         original_amount: newTx.original_amount,
         exchange_rate: newTx.exchange_rate,
-        notes: newTx.notes
+        notes: newTx.notes,
+        module: newTx.module || 'global'
       };
 
       if (newTx.type === 'income' && newTx.rulerTarget) {
@@ -840,18 +925,9 @@ export function Finance() {
       if (newTx.type === 'income') {
         await refreshFundraising();
       }
-    } catch (e) {
-      console.error('Error saving transaction, adding locally:', e);
-      const localTx: Transaction = {
-        id: 'tx_' + Math.random().toString(36).substring(2, 9),
-        ...newTx,
-        module: newTx.module || 'global',
-        currency: newTx.currency || 'BRL'
-      };
-      if (newTx.type === 'income' && newTx.rulerTarget) {
-        saveStoredRulerLink(localTx.id, newTx.rulerTarget);
-      }
-      setTransactions(prev => [localTx, ...prev]);
+    } catch (e: any) {
+      console.error('Erro ao salvar transação no Supabase:', e);
+      alert('Não foi possível salvar o lançamento no banco de dados: ' + (e?.message || 'verifique sua conexão e tente novamente.'));
     }
   };
 
@@ -884,27 +960,33 @@ export function Finance() {
         description: newExpense.description,
         amount: newExpense.amount,
         type: newExpense.type,
-        category_id: newExpense.category_id,
+        category_id: newExpense.category_id || null,
         date: newExpense.date,
         status: newExpense.status,
         account: newExpense.account,
         expense_type: newExpense.expense_type,
         recurrence: newExpense.recurrence,
-        notes: newExpense.notes,
+        notes: newExpense.notes || null,
         module: newExpense.module || 'global'
       };
 
       let { data, error } = await supabase.from('finance_transactions').insert([{
         ...payload,
         currency: newExpense.currency || 'BRL',
-        original_amount: newExpense.original_amount,
-        exchange_rate: newExpense.exchange_rate
+        ...(newExpense.original_amount !== undefined ? { original_amount: newExpense.original_amount } : {}),
+        exchange_rate: newExpense.exchange_rate ?? 1
       }]).select();
 
       if (error && error.message?.includes('column')) {
         const retry = await supabase.from('finance_transactions').insert([payload]).select();
         data = retry.data;
         error = retry.error;
+      }
+
+      if (error && (error.message?.includes('foreign key') || error.code === '23503')) {
+        const retryNoCat = await supabase.from('finance_transactions').insert([{ ...payload, category_id: null }]).select();
+        data = retryNoCat.data;
+        error = retryNoCat.error;
       }
 
       if (error) throw error;
@@ -918,26 +1000,10 @@ export function Finance() {
         };
         setTransactions(prev => [savedTx, ...prev]);
       }
-    } catch (e) {
-      console.warn('Erro ao salvar despesa no Supabase, adicionando localmente:', e);
-      const localTx: Transaction = {
-        id: 'tx_' + Math.random().toString(36).substring(2, 9),
-        description: newExpense.description,
-        amount: newExpense.amount,
-        type: newExpense.type,
-        category_id: newExpense.category_id,
-        date: newExpense.date,
-        status: newExpense.status,
-        account: newExpense.account,
-        expense_type: newExpense.expense_type,
-        recurrence: newExpense.recurrence,
-        notes: newExpense.notes,
-        module: newExpense.module || 'global',
-        currency: newExpense.currency || 'BRL',
-        original_amount: newExpense.original_amount,
-        exchange_rate: newExpense.exchange_rate
-      };
-      setTransactions(prev => [localTx, ...prev]);
+    } catch (e: any) {
+      console.error('Erro ao salvar despesa no Supabase:', e);
+      alert('Não foi possível salvar a despesa no banco de dados: ' + (e?.message || 'tente novamente.'));
+      throw e;
     }
   };
 
@@ -952,7 +1018,7 @@ export function Finance() {
         date: repasse.date,
         status: 'completed' as const,
         account: repasse.account,
-        notes: repasse.notes,
+        notes: repasse.notes || null,
         module: repasse.module
       };
 
@@ -969,6 +1035,11 @@ export function Finance() {
         data = retry.data;
         error = retry.error;
       }
+      if (error && (error.message?.includes('foreign key') || error.code === '23503')) {
+        const retryNoCat = await supabase.from('finance_transactions').insert([{ ...basePayload, category_id: null }]).select();
+        data = retryNoCat.data;
+        error = retryNoCat.error;
+      }
       if (error) throw error;
       if (data && data[0]) {
         const savedRepasse: Transaction = {
@@ -980,24 +1051,10 @@ export function Finance() {
         };
         setTransactions(prev => [savedRepasse, ...prev]);
       }
-    } catch (e) {
-      console.warn('Erro ao salvar repasse no Supabase, adicionando localmente:', e);
-      const localTx: Transaction = {
-        id: 'tx_repasse_' + Math.random().toString(36).substring(2, 9),
-        description: repasse.description,
-        amount: repasse.amount,
-        type: 'income',
-        category_id: repasse.category_id || categories.find(c => c.type === 'income')?.id || '',
-        date: repasse.date,
-        status: 'completed',
-        account: repasse.account,
-        notes: repasse.notes,
-        module: repasse.module,
-        currency: repasse.currency || 'BRL',
-        original_amount: repasse.original_amount,
-        exchange_rate: repasse.exchange_rate
-      };
-      setTransactions(prev => [localTx, ...prev]);
+    } catch (e: any) {
+      console.error('Erro ao salvar repasse no Supabase:', e);
+      alert('Não foi possível registrar o repasse no banco de dados: ' + (e?.message || 'tente novamente.'));
+      throw e;
     }
   };
 
@@ -1658,48 +1715,72 @@ export function Finance() {
                             </div>
                           </div>
 
-                          <Link
-                            to={proj.panelLink}
-                            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] flex items-center gap-1 shrink-0 transition-colors"
-                            title="Abrir painel de custos detalhado deste setor"
-                          >
-                            <span>Painel do Setor</span>
-                            <ExternalLink size={12} />
-                          </Link>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setProjectStatementTarget({ moduleKey: proj.moduleKey, name: proj.name })}
+                              className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                              title="Ver extrato completo de repasses, entradas próprias e gastos deste projeto"
+                            >
+                              <span>Extrato</span>
+                              <ArrowRight size={12} />
+                            </button>
+                            <Link
+                              to={proj.panelLink}
+                              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] flex items-center gap-1 transition-colors"
+                              title="Abrir painel detalhado deste setor"
+                            >
+                              <ExternalLink size={12} />
+                            </Link>
+                          </div>
                         </div>
 
-                        {/* 3 Indicadores do Projeto: Demanda | Repassado | Gasto Real & Saldo */}
-                        <div className="grid grid-cols-3 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-100 mb-4">
+                        {/* 4 Indicadores do Projeto: Repassado | Entradas Próprias | Gastos | Saldo */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-100 mb-4">
                           <div>
                             <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
-                              Custo / Demanda
+                              Repassado
                             </span>
-                            <span className="text-sm sm:text-base font-black text-slate-900 mt-0.5 block">
-                              R$ {proj.monthlyTargetDemand.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </span>
-                            <span className="text-[10px] text-slate-400 font-medium">
-                              Gasto real: R$ {proj.realExpenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </span>
-                          </div>
-
-                          <div className="border-x border-slate-200/70 px-3">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
-                              Já Repassado
-                            </span>
-                            <span className="text-sm sm:text-base font-black text-emerald-600 mt-0.5 block">
+                            <span className="text-sm font-black text-indigo-700 mt-0.5 block">
                               R$ {proj.repassed.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </span>
                             <span className="text-[10px] text-slate-400 font-medium">
-                              {proj.repassesCount} {proj.repassesCount === 1 ? 'transferência' : 'transferências'}
+                              {proj.repassesCount} {proj.repassesCount === 1 ? 'repasse' : 'repasses'}
                             </span>
                           </div>
 
-                          <div className="pl-1">
+                          <div className="sm:border-l border-slate-200/70 sm:pl-3">
                             <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
-                              Saldo no Projeto
+                              Entradas Próprias
+                            </span>
+                            <span className="text-sm font-black text-emerald-600 mt-0.5 block">
+                              R$ {proj.ownIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-medium">
+                              Receita direta
+                            </span>
+                          </div>
+
+                          <div className="sm:border-l border-slate-200/70 sm:pl-3">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                              Gastos ({selectedMonth === 'all' ? 'Total' : 'Mês'})
+                            </span>
+                            <span className="text-sm font-black text-rose-600 mt-0.5 block">
+                              R$ {proj.realExpenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-medium">
+                              {proj.pendingExpenses > 0
+                                ? `+ R$ ${proj.pendingExpenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pend.`
+                                : `Meta: R$ ${proj.monthlyTargetDemand.toLocaleString('pt-BR', { minimumFractionDigits: 0 })}`}
+                            </span>
+                          </div>
+
+                          <div className="sm:border-l border-slate-200/70 sm:pl-3">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                              Saldo Real
                             </span>
                             <span className={cn(
-                              "text-sm sm:text-base font-black mt-0.5 block",
+                              "text-sm font-black mt-0.5 block",
                               proj.balanceInProject >= 0 ? "text-slate-900" : "text-rose-600"
                             )}>
                               R$ {proj.balanceInProject.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -1733,50 +1814,52 @@ export function Finance() {
                         </div>
                       </div>
 
-                      {/* Botões de Ação Direta de Repasse */}
-                      <div className="flex flex-wrap items-center gap-2.5 pt-3 border-t border-slate-100">
-                        {proj.remainingToRepass > 0 ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => openQuickRepasse(proj.moduleKey, proj.remainingToRepass)}
-                              className={cn(
-                                "flex-1 py-3 px-4 rounded-2xl text-xs font-black text-white flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer",
-                                isNutri
-                                  ? "bg-emerald-600 hover:bg-emerald-700"
-                                  : isComm
-                                  ? "bg-purple-600 hover:bg-purple-700"
-                                  : "bg-slate-900 hover:bg-slate-800"
-                              )}
-                            >
-                              <Send size={14} />
-                              Repassar Restante: R$ {proj.remainingToRepass.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openQuickRepasse(proj.moduleKey)}
-                              className="py-3 px-4 rounded-2xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all cursor-pointer"
-                            >
-                              Outro Valor
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openQuickRepasse(proj.moduleKey)}
-                            className={cn(
-                              "w-full py-3 px-4 rounded-2xl text-xs font-black flex items-center justify-center gap-2 border transition-all cursor-pointer",
-                              isNutri
-                                ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200"
-                                : isComm
-                                ? "bg-purple-50 hover:bg-purple-100 text-purple-900 border-purple-200"
-                                : "bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200"
-                            )}
-                          >
-                            <Send size={14} />
-                            Fazer Repasse para {proj.name}
-                          </button>
-                        )}
+                      {/* Botões de Ação Direta do Projeto */}
+                      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => openQuickRepasse(proj.moduleKey, proj.remainingToRepass > 0 ? proj.remainingToRepass : undefined)}
+                          className={cn(
+                            "flex-1 py-2.5 px-3.5 rounded-2xl text-xs font-black text-white flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer",
+                            isNutri
+                              ? "bg-emerald-600 hover:bg-emerald-700"
+                              : isComm
+                              ? "bg-purple-600 hover:bg-purple-700"
+                              : "bg-slate-900 hover:bg-slate-800"
+                          )}
+                        >
+                          <Send size={13} />
+                          {proj.remainingToRepass > 0
+                            ? `Repassar R$ ${proj.remainingToRepass.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                            : 'Novo Repasse'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTransaction(null);
+                            setTxModalDefaultType('income');
+                            setTxDefaultModule(proj.moduleKey);
+                            setIsTxModalOpen(true);
+                          }}
+                          className="py-2.5 px-3 rounded-2xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all cursor-pointer flex items-center gap-1"
+                          title="Registrar receita direta deste projeto"
+                        >
+                          <Plus size={13} />
+                          Entrada
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExpenseModalType('variable');
+                            setExpenseDefaultModule(proj.moduleKey);
+                            setIsExpenseModalOpen(true);
+                          }}
+                          className="py-2.5 px-3 rounded-2xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer flex items-center gap-1"
+                          title="Registrar gasto direto deste projeto"
+                        >
+                          <Plus size={13} />
+                          Gasto
+                        </button>
                       </div>
                     </div>
                   );
@@ -2649,6 +2732,19 @@ export function Finance() {
                                     </button>
                                     <button
                                       type="button"
+                                      onClick={() => {
+                                        setEditingTransaction(t);
+                                        setTxModalDefaultType(t.type);
+                                        setTxDefaultModule(t.module || 'global');
+                                        setIsTxModalOpen(true);
+                                      }}
+                                      className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                                      title="Editar lançamento"
+                                    >
+                                      <Edit2 size={15} />
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={async () => {
                                         if (await confirm('Deseja realmente excluir este lançamento financeiro?')) {
                                           handleDeleteTransaction(t.id);
@@ -2681,8 +2777,9 @@ export function Finance() {
           <MonthlyExpensesManager
             transactions={transactions}
             categories={categories}
-            totalIncome={flowStats.historicalIncomeTotal}
+            totalIncome={flowStats.periodIncomeTotal}
             projects={projects}
+            externalSelectedMonth={selectedMonth}
             onSaveExpense={handleSaveExpense}
             onDeleteTransaction={handleDeleteTransaction}
             onToggleStatus={handleToggleStatus}
@@ -2845,11 +2942,14 @@ export function Finance() {
       ===================================================================== */}
       <TransactionModal 
         isOpen={isTxModalOpen}
-        onClose={() => setIsTxModalOpen(false)}
+        onClose={() => { setIsTxModalOpen(false); setEditingTransaction(null); setTxDefaultModule('global'); }}
         onSave={handleSaveTransaction}
         categories={categories}
         defaultType={txModalDefaultType}
         campaigns={campaigns}
+        projects={projects}
+        defaultModule={txDefaultModule}
+        editingTransaction={editingTransaction}
         onAddCategory={(newCat) => setCategories(prev => [...prev.filter(c => c.id !== newCat.id), newCat])}
       />
 
@@ -2862,10 +2962,12 @@ export function Finance() {
 
       <ExpenseModal
         isOpen={isExpenseModalOpen}
-        onClose={() => setIsExpenseModalOpen(false)}
+        onClose={() => { setIsExpenseModalOpen(false); setExpenseDefaultModule('global'); }}
         onSave={handleSaveExpense}
         categories={categories}
         defaultExpenseType={expenseModalType}
+        projects={projects}
+        defaultModule={expenseDefaultModule}
         onAddCategory={(newCat) => setCategories(prev => [...prev.filter(c => c.id !== newCat.id), newCat])}
       />
 
@@ -2879,7 +2981,50 @@ export function Finance() {
         projects={projects}
         transactions={transactions}
         availableCentralCash={flowStats.centralAvailableCash}
+        selectedMonth={selectedMonth}
       />
+
+      {projectStatementTarget && (
+        <ProjectFinancialModal
+          isOpen={Boolean(projectStatementTarget)}
+          onClose={() => setProjectStatementTarget(null)}
+          moduleKey={projectStatementTarget.moduleKey}
+          projectName={projectStatementTarget.name}
+          selectedMonth={selectedMonth}
+          transactions={transactions}
+          categories={categories}
+          onQuickRepasse={(mod) => {
+            setProjectStatementTarget(null);
+            openQuickRepasse(mod);
+          }}
+          onQuickProjectIncome={(mod) => {
+            setProjectStatementTarget(null);
+            setEditingTransaction(null);
+            setTxModalDefaultType('income');
+            setTxDefaultModule(mod);
+            setIsTxModalOpen(true);
+          }}
+          onQuickProjectExpense={(mod) => {
+            setProjectStatementTarget(null);
+            setExpenseModalType('variable');
+            setExpenseDefaultModule(mod);
+            setIsExpenseModalOpen(true);
+          }}
+          onEditTransaction={(tx) => {
+            setProjectStatementTarget(null);
+            setEditingTransaction(tx);
+            setTxModalDefaultType(tx.type);
+            setTxDefaultModule(tx.module || 'global');
+            setIsTxModalOpen(true);
+          }}
+          onToggleStatus={handleToggleStatus}
+          onDeleteTransaction={async (id) => {
+            if (await confirm('Deseja realmente excluir este lançamento financeiro?')) {
+              handleDeleteTransaction(id);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

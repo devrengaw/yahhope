@@ -60,6 +60,7 @@ interface MonthlyExpensesManagerProps {
   totalIncome: number;
   projects?: Project[];
   hideProjectBreakdown?: boolean;
+  externalSelectedMonth?: string;
   onSaveExpense: (expense: ExpensePayload) => Promise<void> | void;
   onDeleteTransaction: (id: string) => Promise<void> | void;
   onToggleStatus: (id: string, currentStatus: 'completed' | 'pending') => Promise<void> | void;
@@ -73,6 +74,7 @@ export function MonthlyExpensesManager({
   totalIncome,
   projects = [],
   hideProjectBreakdown = false,
+  externalSelectedMonth,
   onSaveExpense,
   onDeleteTransaction,
   onToggleStatus,
@@ -140,7 +142,13 @@ export function MonthlyExpensesManager({
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending'>('all');
   const [moduleFilter, setModuleFilter] = useState<'all' | 'nutrition' | 'communication' | 'global'>('all');
-  const [selectedMonth, setSelectedMonth] = useState<string>('all');
+  const [selectedMonth, setSelectedMonth] = useState<string>(externalSelectedMonth || 'all');
+
+  React.useEffect(() => {
+    if (externalSelectedMonth !== undefined) {
+      setSelectedMonth(externalSelectedMonth);
+    }
+  }, [externalSelectedMonth]);
   
   // Modal de Criação / Edição de Despesas
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -321,7 +329,9 @@ export function MonthlyExpensesManager({
         if (error && error.message?.includes('column')) {
           await supabase.from('finance_transactions').update(payload).eq('id', paymentModalTx.id);
         }
-        await onToggleStatus(paymentModalTx.id, paymentModalTx.status === 'completed' ? 'completed' : 'pending');
+        if (updates.status && updates.status !== paymentModalTx.status) {
+          await onToggleStatus(paymentModalTx.id, paymentModalTx.status === 'completed' ? 'completed' : 'pending');
+        }
       }
 
       setPaymentModalTx(null);
@@ -386,7 +396,22 @@ export function MonthlyExpensesManager({
       return matchAcc && matchMod;
     });
 
-    const fixedExpenses = targetExpenses.filter(t => t.expense_type === 'fixed');
+    // Custos fixos deduplicados/escopados ao mês selecionado (evita multiplicar por N meses históricos)
+    const rawFixedExpenses = targetExpenses.filter(t => t.expense_type === 'fixed');
+    const fixedExpenses = (() => {
+      if (selectedMonth !== 'all') {
+        return rawFixedExpenses.filter(t => (t.date || '').startsWith(activeMonthKey));
+      }
+      const latestByTemplate = new Map<string, Transaction>();
+      rawFixedExpenses.forEach(t => {
+        const key = `${(t.description || '').trim().toLowerCase()}:::${(t.module || 'global').trim().toLowerCase()}:::${(t.account || '').trim().toLowerCase()}`;
+        const existing = latestByTemplate.get(key);
+        if (!existing || (t.date || '') > (existing.date || '')) {
+          latestByTemplate.set(key, t);
+        }
+      });
+      return Array.from(latestByTemplate.values());
+    })();
     // Gastos variáveis pertencentes ao mês ativo (ou ao mês selecionado)
     const variableExpensesInMonth = targetExpenses.filter(t => 
       t.expense_type === 'variable' && 
@@ -758,12 +783,9 @@ export function MonthlyExpensesManager({
                     onClick={() => {
                       if (isSelected) {
                         setSelectedAccountFilter('all');
-                        setModuleFilter('all');
                       } else {
                         setSelectedAccountFilter(acc.name);
-                        if (acc.project_id) {
-                          setModuleFilter(acc.project_id as any);
-                        }
+                        setModuleFilter('all');
                       }
                     }}
                     className={cn(

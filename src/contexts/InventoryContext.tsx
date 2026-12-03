@@ -9,8 +9,8 @@ interface InventoryContextType {
   transactions: InventoryTransaction[];
   
   // Context no longer exposes set* functions directly to enforce DB sync
-  addItem: (item: InventoryItem) => void;
-  updateItem: (id: string, updates: Partial<InventoryItem>) => void;
+  addItem: (item: InventoryItem) => Promise<boolean>;
+  updateItem: (id: string, updates: Partial<InventoryItem>) => Promise<boolean>;
   deleteItem: (id: string) => void;
   
   addKit: (kit: Kit) => void;
@@ -51,7 +51,14 @@ function saveKitsToStorage(kits: Kit[]) {
   }
 }
 
-function getMedMetadata(): Record<string, { dosage_form?: 'comprimido' | 'liquido' | 'outro'; package_units?: number; liquid_volume_ml?: number }> {
+type ItemLocalMeta = {
+  dosage_form?: 'comprimido' | 'liquido' | 'outro';
+  package_units?: number;
+  liquid_volume_ml?: number;
+  currency?: 'MZN' | 'BRL';
+};
+
+function getMedMetadata(): Record<string, ItemLocalMeta> {
   try {
     const raw = localStorage.getItem(MED_META_KEY);
     return raw ? JSON.parse(raw) : {};
@@ -60,7 +67,7 @@ function getMedMetadata(): Record<string, { dosage_form?: 'comprimido' | 'liquid
   }
 }
 
-function saveMedMetadata(id: string, meta: { dosage_form?: 'comprimido' | 'liquido' | 'outro'; package_units?: number; liquid_volume_ml?: number }) {
+function saveMedMetadata(id: string, meta: ItemLocalMeta) {
   try {
     const existing = getMedMetadata();
     existing[id] = { ...existing[id], ...meta };
@@ -69,6 +76,44 @@ function saveMedMetadata(id: string, meta: { dosage_form?: 'comprimido' | 'liqui
     console.error('Error saving med metadata', e);
   }
 }
+
+function isMissingColumnError(error: any): boolean {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    msg.includes('column') ||
+    msg.includes('schema cache') ||
+    msg.includes('patrimon') ||
+    msg.includes('internal_use') ||
+    msg.includes('dosage_form') ||
+    msg.includes('package_units') ||
+    msg.includes('liquid_volume') ||
+    msg.includes('currency')
+  );
+}
+
+function extractMissingColumnName(error: any): string | null {
+  const msg = error?.message || '';
+  // PostgREST: "Could not find the 'currency' column of 'inventory' in the schema cache"
+  const pgrstMatch = msg.match(/find the '([^']+)' column/i);
+  if (pgrstMatch) return pgrstMatch[1];
+  // Postgres: 'column "currency" of relation "inventory" does not exist'
+  const pgMatch = msg.match(/column "([^"]+)"/i);
+  if (pgMatch) return pgMatch[1];
+  return null;
+}
+
+const CORE_INVENTORY_COLUMNS = new Set([
+  'name',
+  'category',
+  'quantity',
+  'unit',
+  'min_quantity',
+  'expiration_date',
+  'purchase_price',
+]);
 
 export function InventoryProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -102,12 +147,12 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
           id: i.id,
           name: i.name,
           category: i.category,
-          quantity: i.quantity,
+          quantity: i.quantity !== undefined && i.quantity !== null ? Number(i.quantity) : 0,
           unit: i.unit,
           min_quantity: i.min_quantity || 0,
           expiration_date: i.expiration_date,
-          purchase_price: i.purchase_price,
-          currency: i.currency,
+          purchase_price: i.purchase_price !== undefined && i.purchase_price !== null ? Number(i.purchase_price) : undefined,
+          currency: i.currency || medMeta[i.id]?.currency || undefined,
           internal_use: i.internal_use || false,
           is_patrimonio: i.is_patrimonio ?? (i.category?.toLowerCase().includes('patrim') || false),
           patrimony_number: i.patrimony_number || '',
@@ -177,15 +222,17 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
   // Legacy sync useEffect removed as requested for 100% DB functionality
 
   // CRUD for items
-  const addItem = async (item: InventoryItem) => {
-    const fullPayload: any = {
+  const addItem = async (item: InventoryItem): Promise<boolean> => {
+    const fullPayload: Record<string, any> = {
       name: item.name,
       category: item.category,
       quantity: item.quantity,
       unit: item.unit,
       min_quantity: item.min_quantity,
       expiration_date: item.expiration_date || null,
-      purchase_price: item.purchase_price || null,
+      purchase_price: item.purchase_price !== undefined && item.purchase_price !== null && !Number.isNaN(Number(item.purchase_price))
+        ? Number(item.purchase_price)
+        : null,
       currency: item.currency || null,
       internal_use: item.internal_use || false,
       is_patrimonio: item.is_patrimonio || false,
@@ -198,48 +245,51 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     if (item.package_units !== undefined) fullPayload.package_units = item.package_units ? Number(item.package_units) : null;
     if (item.liquid_volume_ml !== undefined) fullPayload.liquid_volume_ml = item.liquid_volume_ml ? Number(item.liquid_volume_ml) : null;
 
-    let { data, error } = await supabase.from('inventory').insert(fullPayload).select().single();
-    
-    // Resilient fallback if columns are not yet applied in the Supabase schema
-    if (error && (error.message.includes('column') || error.code === '42703' || error.message.includes('patrimon') || error.message.includes('internal_use') || error.message.includes('dosage_form') || error.message.includes('package_units') || error.message.includes('liquid_volume'))) {
-      const basicPayload = {
-        name: item.name,
-        category: item.category,
-        quantity: item.quantity,
-        unit: item.unit,
-        min_quantity: item.min_quantity,
-        expiration_date: item.expiration_date || null,
-        purchase_price: item.purchase_price || null,
-        currency: item.currency || null
-      };
-      const retry = await supabase.from('inventory').insert(basicPayload).select().single();
-      if (!retry.error) {
-        data = retry.data;
-        error = null;
+    let payloadToSend: Record<string, any> = { ...fullPayload };
+    let { data, error } = await supabase.from('inventory').insert(payloadToSend).select().single();
+
+    // Resilient fallback if optional columns are not yet applied in the Supabase schema
+    for (let attempt = 0; attempt < 6 && error && isMissingColumnError(error); attempt++) {
+      const missingCol = extractMissingColumnName(error);
+      if (missingCol && missingCol in payloadToSend) {
+        delete payloadToSend[missingCol];
+      } else {
+        // Fallback to guaranteed core columns only
+        const coreOnly: Record<string, any> = {};
+        for (const [key, val] of Object.entries(payloadToSend)) {
+          if (CORE_INVENTORY_COLUMNS.has(key)) coreOnly[key] = val;
+        }
+        payloadToSend = coreOnly;
       }
+      const retry = await supabase.from('inventory').insert(payloadToSend).select().single();
+      data = retry.data;
+      error = retry.error;
+      if (!error || !missingCol) break;
     }
-    
+
     if (error) {
       console.error('Supabase Insert Error:', error);
       alert('Erro ao salvar no banco: ' + error.message);
+      return false;
     }
-    
+
     if (data) {
       saveMedMetadata(data.id, {
         dosage_form: item.dosage_form,
         package_units: item.package_units,
-        liquid_volume_ml: item.liquid_volume_ml
+        liquid_volume_ml: item.liquid_volume_ml,
+        ...(item.currency ? { currency: item.currency } : {})
       });
       setItems(prev => [{
         id: data.id,
         name: data.name,
         category: data.category,
-        quantity: data.quantity,
+        quantity: data.quantity !== undefined && data.quantity !== null ? Number(data.quantity) : 0,
         unit: data.unit,
         min_quantity: data.min_quantity || 0,
         expiration_date: data.expiration_date,
-        purchase_price: data.purchase_price,
-        currency: data.currency,
+        purchase_price: data.purchase_price !== undefined && data.purchase_price !== null ? Number(data.purchase_price) : undefined,
+        currency: data.currency || item.currency,
         internal_use: item.internal_use || false,
         is_patrimonio: item.is_patrimonio ?? (data.category?.toLowerCase().includes('patrim') || false),
         patrimony_number: item.patrimony_number || '',
@@ -249,62 +299,91 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
         package_units: item.package_units,
         liquid_volume_ml: item.liquid_volume_ml
       }, ...prev]);
+      return true;
     }
+    return false;
   };
 
-  const updateItem = async (id: string, updates: Partial<InventoryItem>) => {
-    const fullUpdates: any = {
-      name: updates.name,
-      category: updates.category,
-      quantity: updates.quantity,
-      unit: updates.unit,
-      min_quantity: updates.min_quantity,
-      expiration_date: updates.expiration_date || null,
-      purchase_price: updates.purchase_price || null,
-      currency: updates.currency || null
-    };
+  const updateItem = async (id: string, updates: Partial<InventoryItem>): Promise<boolean> => {
+    // Only include fields explicitly present in `updates` so partial updates
+    // (like quantity deductions) NEVER overwrite purchase_price, currency, or expiration_date with null.
+    const fullUpdates: Record<string, any> = {};
 
-    if (updates.internal_use !== undefined) fullUpdates.internal_use = updates.internal_use;
-    if (updates.is_patrimonio !== undefined) fullUpdates.is_patrimonio = updates.is_patrimonio;
-    if (updates.patrimony_number !== undefined) fullUpdates.patrimony_number = updates.patrimony_number || null;
-    if (updates.location !== undefined) fullUpdates.location = updates.location || null;
-    if (updates.condition !== undefined) fullUpdates.condition = updates.condition || 'bom';
-    if (updates.dosage_form !== undefined) fullUpdates.dosage_form = updates.dosage_form || null;
-    if (updates.package_units !== undefined) fullUpdates.package_units = updates.package_units ? Number(updates.package_units) : null;
-    if (updates.liquid_volume_ml !== undefined) fullUpdates.liquid_volume_ml = updates.liquid_volume_ml ? Number(updates.liquid_volume_ml) : null;
+    if ('name' in updates && updates.name !== undefined) fullUpdates.name = updates.name;
+    if ('category' in updates && updates.category !== undefined) fullUpdates.category = updates.category;
+    if ('quantity' in updates && updates.quantity !== undefined) fullUpdates.quantity = updates.quantity;
+    if ('unit' in updates && updates.unit !== undefined) fullUpdates.unit = updates.unit;
+    if ('min_quantity' in updates && updates.min_quantity !== undefined) fullUpdates.min_quantity = updates.min_quantity;
+    if ('expiration_date' in updates) fullUpdates.expiration_date = updates.expiration_date || null;
+    if ('purchase_price' in updates) {
+      fullUpdates.purchase_price =
+        updates.purchase_price !== undefined && updates.purchase_price !== null && !Number.isNaN(Number(updates.purchase_price))
+          ? Number(updates.purchase_price)
+          : null;
+    }
+    if ('currency' in updates) fullUpdates.currency = updates.currency || null;
+    if ('internal_use' in updates && updates.internal_use !== undefined) fullUpdates.internal_use = updates.internal_use;
+    if ('is_patrimonio' in updates && updates.is_patrimonio !== undefined) fullUpdates.is_patrimonio = updates.is_patrimonio;
+    if ('patrimony_number' in updates) fullUpdates.patrimony_number = updates.patrimony_number || null;
+    if ('location' in updates) fullUpdates.location = updates.location || null;
+    if ('condition' in updates && updates.condition !== undefined) fullUpdates.condition = updates.condition || 'bom';
+    if ('dosage_form' in updates) fullUpdates.dosage_form = updates.dosage_form || null;
+    if ('package_units' in updates) fullUpdates.package_units = updates.package_units ? Number(updates.package_units) : null;
+    if ('liquid_volume_ml' in updates) fullUpdates.liquid_volume_ml = updates.liquid_volume_ml ? Number(updates.liquid_volume_ml) : null;
+
+    if (Object.keys(fullUpdates).length === 0) {
+      return true;
+    }
 
     saveMedMetadata(id, {
       ...(updates.dosage_form !== undefined ? { dosage_form: updates.dosage_form } : {}),
       ...(updates.package_units !== undefined ? { package_units: updates.package_units } : {}),
-      ...(updates.liquid_volume_ml !== undefined ? { liquid_volume_ml: updates.liquid_volume_ml } : {})
+      ...(updates.liquid_volume_ml !== undefined ? { liquid_volume_ml: updates.liquid_volume_ml } : {}),
+      ...(updates.currency !== undefined ? { currency: updates.currency } : {})
     });
 
-    let { error } = await supabase.from('inventory').update(fullUpdates).eq('id', id);
-    
-    // Resilient fallback if columns are not yet applied in the Supabase schema
-    if (error && (error.message.includes('column') || error.code === '42703' || error.message.includes('patrimon') || error.message.includes('internal_use') || error.message.includes('dosage_form') || error.message.includes('package_units') || error.message.includes('liquid_volume'))) {
-      const basicUpdates = {
-        name: updates.name,
-        category: updates.category,
-        quantity: updates.quantity,
-        unit: updates.unit,
-        min_quantity: updates.min_quantity,
-        expiration_date: updates.expiration_date || null,
-        purchase_price: updates.purchase_price || null,
-        currency: updates.currency || null
-      };
-      const retry = await supabase.from('inventory').update(basicUpdates).eq('id', id);
-      if (!retry.error) {
-        error = null;
+    let payloadToSend: Record<string, any> = { ...fullUpdates };
+    let { data, error } = await supabase.from('inventory').update(payloadToSend).eq('id', id).select('id');
+
+    // Resilient fallback if optional columns (e.g. currency, patrimony, dosage) are not yet applied in the Supabase schema
+    for (let attempt = 0; attempt < 6 && error && isMissingColumnError(error); attempt++) {
+      const missingCol = extractMissingColumnName(error);
+      if (missingCol && missingCol in payloadToSend) {
+        delete payloadToSend[missingCol];
+      } else {
+        const coreOnly: Record<string, any> = {};
+        for (const [key, val] of Object.entries(payloadToSend)) {
+          if (CORE_INVENTORY_COLUMNS.has(key)) coreOnly[key] = val;
+        }
+        payloadToSend = coreOnly;
       }
+
+      if (Object.keys(payloadToSend).length === 0) {
+        error = null;
+        data = [{ id }];
+        break;
+      }
+
+      const retry = await supabase.from('inventory').update(payloadToSend).eq('id', id).select('id');
+      data = retry.data;
+      error = retry.error;
+      if (!error || !missingCol) break;
     }
 
     if (error) {
       console.error('Supabase Update Error:', error);
       alert('Erro ao atualizar no banco: ' + error.message);
-    } else {
-      setItems(prev => prev.map(i => i.id === id ? { ...i, ...updates } : i));
+      return false;
     }
+
+    if (!data || data.length === 0) {
+      console.error('Supabase Update affected 0 rows (possible RLS block or missing item id):', id, payloadToSend);
+      alert('Não foi possível salvar a alteração no banco de dados (nenhum registro atualizado). Verifique suas permissões.');
+      return false;
+    }
+
+    setItems(prev => prev.map(i => i.id === id ? { ...i, ...updates } : i));
+    return true;
   };
 
   const deleteItem = async (id: string) => {
@@ -526,7 +605,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       const item = items.find(i => i.id === kitItem.item_id);
       if (item) {
         const newQuantity = Math.max(0, item.quantity - kitItem.quantity);
-        updateItem(item.id, { quantity: newQuantity });
+        await updateItem(item.id, { quantity: newQuantity });
       }
     }
   };
@@ -540,7 +619,7 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
       const item = items.find(i => i.id === prescription.item_id);
       if (item) {
         const newQuantity = Math.max(0, item.quantity - prescription.quantity);
-        updateItem(item.id, { quantity: newQuantity });
+        await updateItem(item.id, { quantity: newQuantity });
       }
     }
   };

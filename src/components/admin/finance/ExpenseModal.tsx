@@ -12,9 +12,11 @@ import {
   Plus
 } from 'lucide-react';
 import { TransactionCategory } from '../../../pages/admin/Finance';
+import { Project } from '../../../lib/mockData';
 import { CategorySelectWithCreate } from './CategorySelectWithCreate';
 import { getMznToBrlRate, ExchangeRateResult } from '../../../services/currencyService';
-import { RefreshCw, Globe, ArrowRightLeft } from 'lucide-react';
+import { buildSafeMonthDate, getLocalMonthKey } from '../../../services/financeTransactionService';
+import { RefreshCw, Globe, ArrowRightLeft, FolderKanban } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { PaymentAccount, getLocalPaymentAccounts, savePaymentAccount } from '../../../services/paymentAccountService';
 
@@ -48,6 +50,9 @@ interface ExpenseModalProps {
   onAddCategory?: (category: TransactionCategory) => void;
   paymentAccounts?: PaymentAccount[];
   onAddPaymentAccount?: (account: PaymentAccount) => void;
+  projects?: Project[];
+  defaultModule?: string;
+  lockModule?: boolean;
 }
 
 export function ExpenseModal({
@@ -58,9 +63,13 @@ export function ExpenseModal({
   defaultExpenseType = 'fixed',
   onAddCategory,
   paymentAccounts,
-  onAddPaymentAccount
+  onAddPaymentAccount,
+  projects = [],
+  defaultModule = 'global',
+  lockModule = false
 }: ExpenseModalProps) {
   const [expenseType, setExpenseType] = useState<'fixed' | 'variable'>(defaultExpenseType);
+  const [selectedModule, setSelectedModule] = useState<string>(defaultModule);
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [amountBrl, setAmountBrl] = useState('');
@@ -198,10 +207,11 @@ export function ExpenseModal({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Sincroniza tipo inicial e categoria quando modal abre
+  // Sincroniza tipo inicial, módulo e categoria quando modal abre
   React.useEffect(() => {
     if (isOpen) {
       setExpenseType(defaultExpenseType);
+      setSelectedModule(defaultModule || 'global');
       if (defaultExpenseType === 'fixed') {
         setRecurrence('monthly');
       } else {
@@ -212,7 +222,7 @@ export function ExpenseModal({
         setCategoryId(expCats[0].id);
       }
     }
-  }, [isOpen, defaultExpenseType, categories, localCategories]);
+  }, [isOpen, defaultExpenseType, defaultModule, categories, localCategories]);
 
   if (!isOpen) return null;
 
@@ -261,20 +271,10 @@ export function ExpenseModal({
         : '';
 
       const safeDueDay = Math.min(Math.max(1, dueDay || 10), 31);
-      const now = new Date();
-      const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      const safeDateStr = `${year}-${month}-${String(safeDueDay).padStart(2, '0')}`;
+      const safeDateStr = buildSafeMonthDate(getLocalMonthKey(), safeDueDay);
 
       const effectiveAccount = account || 'Conta Principal';
-      const matchedAcc = localAccounts.find(a => a.name.toLowerCase() === effectiveAccount.toLowerCase());
-      const detectedModule = matchedAcc?.project_id || (
-        effectiveAccount.toLowerCase().includes('projetos') || effectiveAccount.toLowerCase().includes('nutri')
-          ? 'nutrition'
-          : effectiveAccount.toLowerCase().includes('comun')
-          ? 'communication'
-          : 'global'
-      );
+      const effectiveModule = selectedModule || 'global';
 
       await onSave({
         description: description + (currency === 'MZN' && !description.includes('MT') ? ` (${formattedOriginal} MT)` : ''),
@@ -292,9 +292,9 @@ export function ExpenseModal({
         department,
         notes: notes ? `${notes}\n${currencyNote}`.trim() : currencyNote || undefined,
         currency,
-        original_amount: rawAmount,
+        original_amount: currency === 'MZN' ? rawAmount : undefined,
         exchange_rate: currency === 'MZN' ? finalRate : 1,
-        module: detectedModule
+        module: effectiveModule
       });
 
       // Reset
@@ -666,6 +666,34 @@ export function ExpenseModal({
                   )}
                 </div>
               )}
+            </div>
+
+            {/* Projeto / Centro de Custo */}
+            <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-2">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <FolderKanban size={14} className="text-rose-500" />
+                Projeto / Centro de Custo (De qual caixa sai?)
+              </label>
+              <select
+                value={selectedModule}
+                onChange={(e) => setSelectedModule(e.target.value)}
+                disabled={lockModule}
+                className="w-full px-4 py-3 bg-white border-2 border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-slate-400 disabled:opacity-70"
+              >
+                <option value="global">🏛️ Caixa Geral (Despesa Administrativa da ONG)</option>
+                <option value="nutrition">🍲 Projeto Casa Nutri</option>
+                <option value="communication">📣 Setor de Comunicação</option>
+                {projects
+                  .filter(p => {
+                    const n = (p.name || '').toLowerCase();
+                    return !n.includes('nutri') && !n.includes('comunica');
+                  })
+                  .map(p => (
+                    <option key={p.id} value={p.id}>
+                      📁 Projeto: {p.name}
+                    </option>
+                  ))}
+              </select>
             </div>
 
             {/* Categoria e Conta */}

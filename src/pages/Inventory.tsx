@@ -415,8 +415,9 @@ export function Inventory() {
     setIsItemModalOpen(true);
   };
 
-  const handleSaveItem = (e: React.FormEvent) => {
+  const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedPrice = purchasePrice.trim() !== '' ? parseFloat(purchasePrice.replace(',', '.')) : undefined;
     const newItem: InventoryItem = {
       id: editingItem ? editingItem.id : Date.now().toString(),
       name,
@@ -425,7 +426,7 @@ export function Inventory() {
       unit,
       min_quantity: parseInt(minQuantity) || 0,
       expiration_date: !isPatrimonio ? (expirationDate || undefined) : undefined,
-      purchase_price: parseFloat(purchasePrice) || undefined,
+      purchase_price: parsedPrice !== undefined && !isNaN(parsedPrice) ? parsedPrice : undefined,
       currency: currency,
       internal_use: !isPatrimonio ? internalUse : false,
       is_patrimonio: isPatrimonio,
@@ -437,12 +438,12 @@ export function Inventory() {
       liquid_volume_ml: (!isPatrimonio && dosageForm === 'liquido' && liquidVolumeMl) ? parseFloat(liquidVolumeMl) : undefined,
     };
 
-    if (editingItem) {
-      updateItem(editingItem.id, newItem);
-    } else {
-      addItem(newItem);
+    const ok = editingItem
+      ? await updateItem(editingItem.id, newItem)
+      : await addItem(newItem);
+    if (ok) {
+      setIsItemModalOpen(false);
     }
-    setIsItemModalOpen(false);
   };
 
   const handleDeleteItem = async (id: string) => {
@@ -477,13 +478,15 @@ export function Inventory() {
     }
     setIsSavingQuickPrice(true);
     try {
-      await updateItem(quickPriceModalItem.id, {
+      const ok = await updateItem(quickPriceModalItem.id, {
         purchase_price: price,
         currency: quickPriceCurr
       });
-      setToastMessage(`Preço unitário de "${quickPriceModalItem.name}" atualizado para ${quickPriceCurr === 'BRL' ? 'R$' : 'MT'} ${price.toFixed(2)}! Custos do projeto e kits recalculados.`);
-      setQuickPriceModalItem(null);
-      setTimeout(() => setToastMessage(null), 4000);
+      if (ok) {
+        setToastMessage(`Preço unitário de "${quickPriceModalItem.name}" atualizado para ${quickPriceCurr === 'BRL' ? 'R$' : 'MT'} ${price.toFixed(2)}! Custos do projeto e kits recalculados.`);
+        setQuickPriceModalItem(null);
+        setTimeout(() => setToastMessage(null), 4000);
+      }
     } catch (err) {
       console.error('Erro ao atualizar preço unitário:', err);
       alert('Erro ao atualizar preço.');
@@ -563,11 +566,14 @@ export function Inventory() {
       const newQuantity = type === 'in' ? item.quantity + q : Math.max(0, item.quantity - q);
       
       // 1. Atualizar saldo e preço de compra no item do estoque
-      updateItem(item.id, {
+      const updated = await updateItem(item.id, {
         quantity: newQuantity,
         purchase_price: type === 'in' && unitP > 0 ? unitP : item.purchase_price,
         currency: type === 'in' ? transCurrency : (item.currency || 'MZN')
       });
+      if (!updated) {
+        return;
+      }
 
       // 2. Registrar no histórico de transações do estoque
       const curr = type === 'in' ? transCurrency : (item.currency || 'MZN');

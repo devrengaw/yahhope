@@ -6,6 +6,8 @@ import { useBlog } from '../../../contexts/BlogContext';
 import { usePatients } from '../../../contexts/PatientContext';
 import { sponsorshipService, ChildSponsorshipDetail, SupporterCommitmentSummary, PendingSponsorshipRenewal } from '../../../services/sponsorshipService';
 import { ManageMonthlyPlanModal } from '../../../components/portal/ManageMonthlyPlanModal';
+import { InstallAppModal } from '../../../components/portal/InstallAppModal';
+import { getPwaInstallState, subscribePwaInstall } from '../../../lib/pwaInstall';
 import { 
   Heart, 
   Gift, 
@@ -26,7 +28,8 @@ import {
   CheckCircle2,
   RefreshCw,
   X,
-  ZoomIn
+  ZoomIn,
+  Smartphone
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../../contexts/LanguageContext';
@@ -55,8 +58,16 @@ export function MobileDonorHome() {
   const [renewalNotices, setRenewalNotices] = useState<PendingSponsorshipRenewal[]>([]);
   const [declinedSuccessMessage, setDeclinedSuccessMessage] = useState<string | null>(null);
   const [isManageModalOpen, setIsManageModalOpen] = useState(false);
+  const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
+  const [isAppInstalled, setIsAppInstalled] = useState(() => getPwaInstallState().isInstalled);
   const [impactFilter, setImpactFilter] = useState<'all' | 'general' | 'children'>('all');
   const [zoomedImpactPhoto, setZoomedImpactPhoto] = useState<{ url: string; title: string } | null>(null);
+
+  useEffect(() => {
+    return subscribePwaInstall(() => {
+      setIsAppInstalled(getPwaInstallState().isInstalled);
+    });
+  }, []);
 
   useEffect(() => {
     if (!zoomedImpactPhoto) return;
@@ -349,6 +360,16 @@ export function MobileDonorHome() {
                 <Receipt size={16} className="text-orange-300" />
                 <span>{tr('Histórico de Contribuições', 'Contribution History')}</span>
               </Link>
+              {!isAppInstalled && (
+                <button
+                  type="button"
+                  onClick={() => setIsInstallModalOpen(true)}
+                  className="bg-[#F49853]/15 hover:bg-[#F49853]/25 border border-[#F49853]/40 hover:border-[#F49853]/60 text-orange-100 hover:text-white font-gotham-medium text-xs px-5 py-3.5 rounded-xl transition-all flex items-center gap-2 backdrop-blur-sm shadow-xs cursor-pointer active:scale-98"
+                >
+                  <Smartphone size={16} className="text-[#F49853]" />
+                  <span>{tr('Salvar como App', 'Save as App')}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1051,6 +1072,12 @@ export function MobileDonorHome() {
         currentAmount={monthlyCommitments?.generalMonthlySupport?.monthlyAmount || 100}
         isActive={Boolean(monthlyCommitments?.generalMonthlySupport?.active)}
         onSuccess={() => fetchCommitments()}
+      />
+
+      {/* Modal de Ajuda para Salvar como App no Celular */}
+      <InstallAppModal
+        isOpen={isInstallModalOpen}
+        onClose={() => setIsInstallModalOpen(false)}
       />
 
       {/* Lightbox / Foto Ampliada da Atualização de Impacto */}

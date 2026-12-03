@@ -64,25 +64,33 @@ export function CommCosts() {
   }, []);
 
   const stats = useMemo(() => {
-    const allIncomes = transactions.filter(t => t.type === 'income');
-    const fixedExpenses = transactions.filter(t => t.type === 'expense' && t.expense_type === 'fixed');
-    const variableExpenses = transactions.filter(t => t.type === 'expense' && t.expense_type === 'variable');
-    
+    const allIncomes = transactions.filter(t => t.type === 'income' && t.status === 'completed');
+    const allExpenses = transactions.filter(t => t.type === 'expense');
+    const fixedExpenses = allExpenses.filter(t => t.expense_type === 'fixed');
+    const variableExpenses = allExpenses.filter(t => t.expense_type === 'variable');
+
     const totalIncome = allIncomes.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
-    // Custo mensal estrutural amortizado
-    const monthlyEquivalentFixed = fixedExpenses.reduce((acc, t) => {
-      const rec = t.recurrence || 'monthly';
-      if (rec === 'bimonthly') return acc + (t.amount / 2);
-      if (rec === 'quarterly') return acc + (t.amount / 3);
-      if (rec === 'semiannual') return acc + (t.amount / 6);
-      if (rec === 'yearly') return acc + (t.amount / 12);
-      return acc + t.amount;
-    }, 0);
+    // Custo mensal estrutural deduplicado por template (evita multiplicar por N meses históricos)
+    const latestFixedByTemplate = new Map<string, Transaction>();
+    fixedExpenses.forEach(t => {
+      const key = `${(t.description || '').trim().toLowerCase()}:::${(t.account || '').trim().toLowerCase()}`;
+      const existing = latestFixedByTemplate.get(key);
+      if (!existing || (t.date || '') > (existing.date || '')) {
+        latestFixedByTemplate.set(key, t);
+      }
+    });
+    const monthlyEquivalentFixed = Array.from(latestFixedByTemplate.values()).reduce(
+      (acc, t) => acc + (Number(t.amount) || 0),
+      0
+    );
 
-    const totalVariable = variableExpenses.reduce((acc, t) => acc + t.amount, 0);
-    const totalExpense = monthlyEquivalentFixed + totalVariable;
-    const totalBalance = totalIncome - totalExpense;
+    const totalVariable = variableExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const totalCompletedExpenses = allExpenses
+      .filter(t => t.status === 'completed')
+      .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const totalExpense = totalCompletedExpenses;
+    const totalBalance = totalIncome - totalCompletedExpenses;
 
     return {
       totalIncome,
@@ -91,7 +99,7 @@ export function CommCosts() {
       totalExpense,
       totalBalance,
       incomeCount: allIncomes.length,
-      fixedCount: fixedExpenses.length,
+      fixedCount: latestFixedByTemplate.size,
       variableCount: variableExpenses.length
     };
   }, [transactions]);

@@ -8,6 +8,7 @@ import {
   splitFinanceDescription
 } from '../utils/userCleanup';
 import { evaluateSponsorshipValidity } from '../services/sponsorshipService';
+import { isInternalRepasseTransaction } from '../services/financeTransactionService';
 
 export interface CampaignMilestone {
   id: string;
@@ -451,9 +452,7 @@ export function FundraisingProvider({ children }: { children: React.ReactNode })
 
         cleanFinanceIncomes.forEach(ft => {
           // Exclui repasses internos entre caixa central e projetos para nunca duplicar arrecadação
-          const ftModule = (ft.module || 'global').toLowerCase();
-          const ftDescLower = (ft.description || '').toLowerCase();
-          if ((ftModule !== 'global' && ftModule !== '') || ftDescLower.includes('repasse orçamentário') || ftDescLower.startsWith('repasse ')) {
+          if (isInternalRepasseTransaction(ft)) {
             return;
           }
 

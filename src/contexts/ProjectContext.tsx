@@ -269,18 +269,8 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // Finance integration if budget > 0
-      if (newProject.budget && newProject.budget > 0) {
-        await supabase.from('finance_transactions').insert({
-          description: `Orçamento: ${newProject.name}`,
-          amount: newProject.budget,
-          type: 'expense',
-          date: newProject.start_date || new Date().toISOString(),
-          status: 'pending',
-          account: 'Banco YAH Hope',
-          expense_type: 'variable'
-        });
-      }
+      // Nota: O orçamento do projeto fica registrado no próprio projeto (projects.budget)
+      // para não duplicar como despesa pendente fantasma no fluxo de caixa.
     } catch (e) {
       console.warn('Could not insert project into Supabase, safely kept in localStorage:', e);
     }

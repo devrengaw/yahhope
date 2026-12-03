@@ -35,7 +35,6 @@ import { LocalProjects } from './pages/public/LocalProjects';
 import { Blog } from './pages/public/Blog';
 import { Ecommerce } from './pages/public/Ecommerce';
 import { Projects } from './pages/erp/Projects';
-import { Finance } from './pages/erp/Finance';
 import { WorkspaceChat } from './pages/erp/WorkspaceChat';
 import { Calendar } from './pages/erp/Calendar';
 import { Dashboard } from './pages/Dashboard';
