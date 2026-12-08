@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotification } from '../../contexts/NotificationContext';
 import { usePatients } from '../../contexts/PatientContext';
+import { supabase } from '../../lib/supabase';
 import {
   getWebPushCapabilities,
   getWebPushStats,
@@ -23,7 +24,14 @@ import {
 } from '../../lib/webPush';
 import { cn } from '../../lib/utils';
 
-type TargetMode = 'supporters' | 'sponsors' | 'all' | 'child';
+type TargetMode = 'supporters' | 'sponsors' | 'all' | 'child' | 'user';
+
+interface SupporterOption {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+}
 
 const DESTINATION_OPTIONS = [
   { label: 'Portal — Visão Geral & Feed de Impacto', value: '/portal/dashboard' },
@@ -52,6 +60,9 @@ export function CommPushNotifications() {
 
   const [targetMode, setTargetMode] = useState<TargetMode>('supporters');
   const [selectedChildId, setSelectedChildId] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [userSearch, setUserSearch] = useState('');
+  const [supporters, setSupporters] = useState<SupporterOption[]>([]);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [url, setUrl] = useState('/portal/dashboard');
@@ -82,7 +93,29 @@ export function CommPushNotifications() {
 
   useEffect(() => {
     fetchStats();
+    supabase
+      .from('users')
+      .select('id, name, email, role')
+      .order('name', { ascending: true })
+      .then(({ data }) => {
+        if (data) {
+          setSupporters(
+            data.map((u) => ({
+              id: u.id,
+              name: u.name || u.email || 'Sem nome',
+              email: u.email || '',
+              role: u.role || 'SPONSOR',
+            }))
+          );
+        }
+      });
   }, []);
+
+  const filteredSupporters = supporters.filter((s) => {
+    if (!userSearch.trim()) return true;
+    const q = userSearch.toLowerCase();
+    return s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q);
+  });
 
   const handleSendTestToSelf = async () => {
     if (!user?.id) return;
@@ -132,13 +165,17 @@ export function CommPushNotifications() {
       setFeedback({ type: 'error', text: 'Selecione a criança para notificar os padrinhos.' });
       return;
     }
+    if (targetMode === 'user' && !selectedUserId) {
+      setFeedback({ type: 'error', text: 'Selecione o mantenedor para enviar a notificação.' });
+      return;
+    }
 
     setSending(true);
     setFeedback(null);
 
     try {
       const segment: PushSegment | undefined =
-        targetMode === 'child' ? undefined : targetMode;
+        targetMode === 'child' || targetMode === 'user' ? undefined : targetMode;
 
       const { data, error } = await sendWebPushNotification({
         title: title.trim(),
@@ -148,6 +185,7 @@ export function CommPushNotifications() {
         tag: `manual-${Date.now()}`,
         segment,
         childId: targetMode === 'child' ? selectedChildId : undefined,
+        userIds: targetMode === 'user' ? [selectedUserId] : undefined,
         broadcast: targetMode === 'all',
       });
 
@@ -314,6 +352,7 @@ export function CommPushNotifications() {
                 <option value="supporters">Mantenedores e Padrinhos</option>
                 <option value="sponsors">Apenas Padrinhos Ativos</option>
                 <option value="child">Padrinhos de uma Criança Específica</option>
+                <option value="user">Um Mantenedor / Usuário Específico</option>
                 <option value="all">Todos os Aparelhos Inscritos (Inclui Equipe)</option>
               </select>
             </div>
@@ -332,6 +371,31 @@ export function CommPushNotifications() {
                   {patients.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : targetMode === 'user' ? (
+              <div>
+                <label className="text-xs font-black text-slate-400 uppercase tracking-widest block mb-1.5">
+                  Mantenedor / Usuário
+                </label>
+                <input
+                  type="text"
+                  placeholder="Buscar por nome ou e-mail..."
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-700 outline-none focus:border-[#F49853] mb-2"
+                />
+                <select
+                  value={selectedUserId}
+                  onChange={(e) => setSelectedUserId(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-700 outline-none focus:border-[#F49853]"
+                >
+                  <option value="">Selecione um mantenedor...</option>
+                  {filteredSupporters.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} {s.email ? `(${s.email})` : ''}
                     </option>
                   ))}
                 </select>
@@ -356,7 +420,7 @@ export function CommPushNotifications() {
             )}
           </div>
 
-          {targetMode === 'child' && (
+          {(targetMode === 'child' || targetMode === 'user') && (
             <div>
               <label className="text-xs font-black text-slate-400 uppercase tracking-widest block mb-1.5">
                 Abrir ao Tocar
