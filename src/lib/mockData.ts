@@ -22,6 +22,7 @@ export interface Prescription {
   treatment: string;
   duration_days?: number;
   quantity?: number;
+  start_date?: string; // YYYY-MM-DD: data de início do uso (padrão = data da entrega)
 }
 
 export interface User {

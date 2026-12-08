@@ -122,7 +122,7 @@ export function NewPatient() {
   const [nutritionalEval, setNutritionalEval] = useState<string[]>([]);
   const [educationalActions, setEducationalActions] = useState<string[]>([]);
   const [examsList, setExamsList] = useState([{ id: 1, name: '', result: '' }]);
-  const [medicationsList, setMedicationsList] = useState([{ id: 1, name: '', dosage: '' }]);
+  const [medicationsList, setMedicationsList] = useState([{ id: 1, name: '', dosage: '', start_date: '' }]);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   const location = useLocation();
@@ -198,7 +198,7 @@ export function NewPatient() {
   const removeExam = (id: number) => setExamsList(examsList.filter(e => e.id !== id));
 
   const handleMedicationChange = (id: number, field: string, value: string) => setMedicationsList(medicationsList.map(m => m.id === id ? { ...m, [field]: value } : m));
-  const addMedication = () => setMedicationsList([...medicationsList, { id: Date.now(), name: '', dosage: '' }]);
+  const addMedication = () => setMedicationsList([...medicationsList, { id: Date.now(), name: '', dosage: '', start_date: '' }]);
   const removeMedication = (id: number) => setMedicationsList(medicationsList.filter(m => m.id !== id));
 
   const handleNext = () => currentStep < STEPS.length && setCurrentStep(currentStep + 1);
@@ -286,6 +286,7 @@ export function NewPatient() {
         .map((m: any) => ({
           medication: m.name.trim(),
           treatment: m.dosage.trim(),
+          ...(m.start_date ? { start_date: m.start_date } : {}),
         }));
 
       // Auto-add kit items to prescriptions so they show up in medications area permanently
@@ -751,7 +752,7 @@ export function NewPatient() {
                   </div>
                   <div className="space-y-4">
                     {medicationsList.map((med) => (
-                      <div key={med.id} className="flex gap-4 items-end bg-slate-50 p-4 rounded-xl border border-slate-100">
+                      <div key={med.id} className="flex flex-col sm:flex-row gap-4 sm:items-end bg-slate-50 p-4 rounded-xl border border-slate-100">
                         <div className="flex-1">
                           <label className="text-xs font-medium text-slate-700 mb-1 block">Nome do Medicamento</label>
                           <input type="text" value={med.name} onChange={(e) => handleMedicationChange(med.id, 'name', e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-500" />
@@ -760,7 +761,11 @@ export function NewPatient() {
                           <label className="text-xs font-medium text-slate-700 mb-1 block">Posologia / Uso</label>
                           <input type="text" value={med.dosage} onChange={(e) => handleMedicationChange(med.id, 'dosage', e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-500" />
                         </div>
-                        <button type="button" onClick={() => removeMedication(med.id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg mb-1">
+                        <div className="sm:w-44">
+                          <label className="text-xs font-medium text-slate-700 mb-1 block">Início do Uso</label>
+                          <input type="date" value={med.start_date || formData.service_date || ''} onChange={(e) => handleMedicationChange(med.id, 'start_date', e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-500" />
+                        </div>
+                        <button type="button" onClick={() => removeMedication(med.id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg mb-1 self-end sm:self-auto">
                           <Trash2 size={18} />
                         </button>
                       </div>

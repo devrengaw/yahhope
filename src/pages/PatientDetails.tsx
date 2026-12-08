@@ -262,10 +262,11 @@ export function PatientDetails() {
             medication: p.medication || '',
             treatment: p.treatment || '',
             duration_days: p.duration_days?.toString() || '',
-            quantity: p.quantity?.toString() || '1'
+            quantity: p.quantity?.toString() || '1',
+            start_date: p.start_date || ''
           })));
         } else {
-          setPrescriptions([{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '1' }]);
+          setPrescriptions([{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '1', start_date: '' }]);
         }
         setEventDate(lastEvent.date);
         setIsModalOpen(true);
@@ -288,7 +289,7 @@ export function PatientDetails() {
     setNewNotes('');
     setReturnDate(formatLocalDate(defaultReturnDate));
     setSelectedKits([]);
-    setPrescriptions([{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '1' }]);
+    setPrescriptions([{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '1', start_date: '' }]);
     setProfessional(user?.name || '');
     setEditingEventId(null);
     setIsModalOpen(true);
@@ -312,7 +313,7 @@ export function PatientDetails() {
     setNewHead(''); 
     setNewNotes(''); 
     setSelectedKits([]);
-    setPrescriptions([{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '' }]);
+    setPrescriptions([{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '', start_date: '' }]);
 
     if (editingEventId) {
       setEditingEventId(null);
@@ -358,10 +359,11 @@ export function PatientDetails() {
         medication: p.medication || '',
         treatment: p.treatment || '',
         duration_days: p.duration_days?.toString() || '',
-        quantity: p.quantity?.toString() || '1'
+        quantity: p.quantity?.toString() || '1',
+        start_date: p.start_date || ''
       })));
     } else {
-      setPrescriptions([{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '1' }]);
+      setPrescriptions([{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '1', start_date: '' }]);
     }
     setProfessional(event.professional || user?.name || '');
     setEventDate(event.date);
@@ -403,7 +405,7 @@ export function PatientDetails() {
   const [returnDate, setReturnDate] = useState('');
   const [professional, setProfessional] = useState(user?.name || '');
   const [selectedKits, setSelectedKits] = useState<string[]>([]);
-  const [prescriptions, setPrescriptions] = useState([{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '1' }]);
+  const [prescriptions, setPrescriptions] = useState([{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '1', start_date: '' }]);
 
   // Referral Modal State
   const [refProfessional, setRefProfessional] = useState(user?.name || '');
@@ -429,7 +431,7 @@ export function PatientDetails() {
 
   // Active Medication Editing State
   const [editingMedicationIndex, setEditingMedicationIndex] = useState<number | null>(null);
-  const [editedMedication, setEditedMedication] = useState<{ medication: string, treatment: string, duration_days?: string }>({ medication: '', treatment: '' });
+  const [editedMedication, setEditedMedication] = useState<{ medication: string, treatment: string, duration_days?: string, start_date?: string }>({ medication: '', treatment: '' });
   // Find latest events with specific measurements
   const latestWeightEvent = patientEvents.find(e => e.weight !== undefined);
   const latestHeightEvent = patientEvents.find(e => e.height !== undefined);
@@ -574,6 +576,7 @@ export function PatientDetails() {
     const newMeds = [...activeMedications];
     const currentMed = newMeds[index];
     const invItem = items.find(i => (currentMed.item_id && i.id === currentMed.item_id) || i.name.toLowerCase() === editedMedication.medication.toLowerCase());
+    const effectiveStartDate = editedMedication.start_date || currentMed.start_date || latestClinicalEvent.date;
 
     let duration = editedMedication.duration_days ? parseInt(editedMedication.duration_days) : undefined;
     if (!duration && invItem) {
@@ -581,7 +584,7 @@ export function PatientDetails() {
         invItem, 
         editedMedication.treatment, 
         typeof currentMed.quantity === 'number' ? currentMed.quantity : parseInt(currentMed.quantity || '1') || 1, 
-        latestClinicalEvent.date
+        effectiveStartDate
       );
       if (calc.durationDays) {
         duration = calc.durationDays;
@@ -592,7 +595,8 @@ export function PatientDetails() {
       ...currentMed, 
       medication: editedMedication.medication,
       treatment: editedMedication.treatment,
-      duration_days: duration
+      duration_days: duration,
+      start_date: editedMedication.start_date || undefined
     };
     updateEvent(latestClinicalEvent.id, { prescriptions: newMeds });
     setEditingMedicationIndex(null);
@@ -624,7 +628,8 @@ export function PatientDetails() {
       medication: p.medication.trim(),
       treatment: p.treatment.trim(),
       duration_days: parseInt(p.duration_days) || undefined,
-      quantity: parseInt(p.quantity) || undefined
+      quantity: parseInt(p.quantity) || undefined,
+      start_date: p.start_date || undefined
     }));
 
 
@@ -743,7 +748,7 @@ export function PatientDetails() {
     setActiveSessionAptId(null);
     
     setNewWeight(''); setNewHeight(''); setNewMuac(''); setNewHead(''); setNewNotes(''); setReturnDate(formatLocalDate(addDays(new Date(), 14))); setSelectedKits([]); setEventDate(formatLocalDate(new Date()));
-    setPrescriptions([{ id: Date.now().toString(), item_id: '', medication: '', treatment: '', duration_days: '', quantity: '' }]);
+    setPrescriptions([{ id: Date.now().toString(), item_id: '', medication: '', treatment: '', duration_days: '', quantity: '', start_date: '' }]);
     setActiveTab('historico');
   };
 
@@ -767,7 +772,7 @@ export function PatientDetails() {
               setPrescriptions(prev => {
                 const filtered = prev.filter(p => p.medication.toLowerCase() !== invItem.name.toLowerCase() && p.item_id !== invItem.id);
                 if (filtered.length === 0) {
-                  return [{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '' }];
+                  return [{ id: '1', item_id: '', medication: '', treatment: '', duration_days: '', quantity: '', start_date: '' }];
                 }
                 return filtered;
               });
@@ -799,7 +804,8 @@ export function PatientDetails() {
                   medication: invItem.name, 
                   treatment: kitItem.dosage || '', 
                   duration_days: '',
-                  quantity: kitItem.quantity?.toString() || '1'
+                  quantity: kitItem.quantity?.toString() || '1',
+                  start_date: ''
                 }];
               });
             }
@@ -818,14 +824,14 @@ export function PatientDetails() {
   };
 
   const addPrescription = () => {
-    setPrescriptions(prev => [...prev, { id: Date.now().toString(), item_id: '', medication: '', treatment: '', duration_days: '', quantity: '1' }]);
+    setPrescriptions(prev => [...prev, { id: Date.now().toString(), item_id: '', medication: '', treatment: '', duration_days: '', quantity: '1', start_date: '' }]);
   };
 
   const removePrescription = (id: string | number) => {
     setPrescriptions(prev => prev.filter(p => p.id !== id.toString()));
   };
 
-  const updatePrescription = (id: string | number, field: 'medication' | 'treatment' | 'duration_days' | 'quantity' | 'item_id', value: string) => {
+  const updatePrescription = (id: string | number, field: 'medication' | 'treatment' | 'duration_days' | 'quantity' | 'item_id' | 'start_date', value: string) => {
     setPrescriptions(prev => prev.map(p => {
       if (p.id !== id.toString()) return p;
       const updated = { ...p, [field]: value };
@@ -848,7 +854,8 @@ export function PatientDetails() {
       if (item && (item.package_units || item.liquid_volume_ml)) {
         const treat = field === 'treatment' ? value : updated.treatment;
         const qty = parseInt(field === 'quantity' ? value : updated.quantity) || 1;
-        const calc = calculateMedicationDuration(item, treat, qty, eventDate);
+        const startStr = (field === 'start_date' ? value : updated.start_date) || eventDate;
+        const calc = calculateMedicationDuration(item, treat, qty, startStr);
         if (calc.durationDays && (field === 'treatment' || field === 'quantity' || field === 'item_id')) {
           updated.duration_days = calc.durationDays.toString();
         }
@@ -1699,7 +1706,8 @@ export function PatientDetails() {
                     {activeMedications.map((p, i) => {
                       const invItem = items.find(it => (p.item_id && it.id === p.item_id) || it.name.toLowerCase() === p.medication.toLowerCase());
                       const qty = typeof p.quantity === 'number' ? p.quantity : parseInt(p.quantity || '1') || 1;
-                      const calc = calculateMedicationDuration(invItem, p.treatment, qty, latestClinicalEvent.date);
+                      const effectiveStartDateStr = p.start_date || latestClinicalEvent.date;
+                      const calc = calculateMedicationDuration(invItem, p.treatment, qty, effectiveStartDateStr);
                       const durationDays = p.duration_days || calc.durationDays;
 
                       return (
@@ -1723,15 +1731,26 @@ export function PatientDetails() {
                               placeholder="Posologia (ex: 1 comp 2x ao dia ou 5ml 2x ao dia)"
                               rows={2}
                             />
-                            <div className="flex gap-2 items-center mb-4">
-                              <span className="text-xs font-bold text-slate-500">Duração (Dias):</span>
-                              <input
-                                type="number"
-                                value={editedMedication.duration_days || ''}
-                                onChange={e => setEditedMedication(prev => ({ ...prev, duration_days: e.target.value }))}
-                                className="w-16 text-center text-sm font-bold border-b-2 border-slate-200 focus:border-emerald-500 outline-none bg-transparent"
-                                placeholder="--"
-                              />
+                            <div className="flex flex-wrap gap-3 items-center mb-4">
+                              <div className="flex gap-1.5 items-center">
+                                <span className="text-xs font-bold text-slate-500">Duração (Dias):</span>
+                                <input
+                                  type="number"
+                                  value={editedMedication.duration_days || ''}
+                                  onChange={e => setEditedMedication(prev => ({ ...prev, duration_days: e.target.value }))}
+                                  className="w-16 text-center text-sm font-bold border-b-2 border-slate-200 focus:border-emerald-500 outline-none bg-transparent"
+                                  placeholder="--"
+                                />
+                              </div>
+                              <div className="flex gap-1.5 items-center">
+                                <span className="text-xs font-bold text-slate-500">Início do Uso:</span>
+                                <input
+                                  type="date"
+                                  value={editedMedication.start_date || latestClinicalEvent.date}
+                                  onChange={e => setEditedMedication(prev => ({ ...prev, start_date: e.target.value }))}
+                                  className="text-xs font-bold text-slate-700 border-b-2 border-slate-200 focus:border-emerald-500 outline-none bg-transparent"
+                                />
+                              </div>
                             </div>
                             <div className="mt-auto flex justify-end gap-2 pt-3 border-t border-slate-100">
                               <button onClick={() => setEditingMedicationIndex(null)} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer">
@@ -1744,18 +1763,26 @@ export function PatientDetails() {
                           </div>
                         ) : (
                           <>
-                            <div className="flex items-center justify-between mb-3">
-                              <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest bg-emerald-50 px-2 py-0.5 rounded-lg">
-                                Prescrito em {parseLocalDate(latestClinicalEvent.date).toLocaleDateString('pt-BR')}
-                              </span>
+                            <div className="flex items-center justify-between mb-3 gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest bg-emerald-50 px-2 py-0.5 rounded-lg">
+                                  Prescrito em {parseLocalDate(latestClinicalEvent.date).toLocaleDateString('pt-BR')}
+                                </span>
+                                {p.start_date && p.start_date !== latestClinicalEvent.date && (
+                                  <span className="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-lg">
+                                    Início: {parseLocalDate(p.start_date).toLocaleDateString('pt-BR')}
+                                  </span>
+                                )}
+                              </div>
                               {!isObserver && (
-                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                                   <button onClick={() => {
                                     setEditingMedicationIndex(i);
                                     setEditedMedication({ 
                                       medication: p.medication, 
                                       treatment: p.treatment,
-                                      duration_days: (p.duration_days || calc.durationDays)?.toString() || ''
+                                      duration_days: (p.duration_days || calc.durationDays)?.toString() || '',
+                                      start_date: p.start_date || latestClinicalEvent.date
                                     });
                                   }} className="p-1 text-slate-400 hover:text-emerald-600 transition-colors cursor-pointer" title="Editar medicação">
                                     <Edit2 size={14} />
@@ -1783,14 +1810,17 @@ export function PatientDetails() {
                             <p className="text-xs text-slate-500 font-medium leading-relaxed mb-4">{p.treatment || 'Posologia não informada'}</p>
                             
                             {durationDays ? (() => {
-                              const prescribedDate = parseLocalDate(latestClinicalEvent.date);
+                              const startDate = parseLocalDate(effectiveStartDateStr);
                               const today = new Date();
                               today.setHours(12, 0, 0, 0);
-                              const daysTaken = Math.max(0, differenceInDays(today, prescribedDate));
-                              const endDate = calc.renewalDate || addDays(prescribedDate, durationDays);
+                              const diffFromStart = differenceInDays(today, startDate);
+                              const hasStarted = diffFromStart >= 0;
+                              // Conta a partir do próprio dia de início/entrega (dia 1 = dia de início)
+                              const daysTaken = hasStarted ? diffFromStart + 1 : 0;
+                              const endDate = calc.renewalDate || addDays(startDate, durationDays);
                               const daysRemaining = differenceInDays(endDate, today);
-                              const isFinished = daysRemaining <= 0;
-                              const isDueSoon = !isFinished && daysRemaining <= 3;
+                              const isFinished = hasStarted && daysRemaining <= 0;
+                              const isDueSoon = hasStarted && !isFinished && daysRemaining <= 3;
                               const packageLabel = calc.packageLabel || 'caixa';
 
                               return (
@@ -1798,16 +1828,20 @@ export function PatientDetails() {
                                   {/* Replenishment status / Next Box Badge */}
                                   <div className={cn(
                                     "p-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-1.5",
-                                    isFinished
+                                    !hasStarted
+                                      ? "bg-sky-50 border border-sky-200 text-sky-800"
+                                      : isFinished
                                       ? "bg-rose-50 border border-rose-200 text-rose-800"
                                       : isDueSoon
                                       ? "bg-amber-50 border border-amber-200 text-amber-800"
                                       : "bg-emerald-50/80 border border-emerald-200/70 text-emerald-800"
                                   )}>
                                     <div className="flex items-center gap-1.5 truncate">
-                                      <Clock size={13} className={cn("shrink-0", isFinished ? "text-rose-500" : isDueSoon ? "text-amber-500" : "text-emerald-500")} />
+                                      <Clock size={13} className={cn("shrink-0", !hasStarted ? "text-sky-500" : isFinished ? "text-rose-500" : isDueSoon ? "text-amber-500" : "text-emerald-500")} />
                                       <span className="truncate">
-                                        {isFinished 
+                                        {!hasStarted
+                                          ? `Inicia em ${startDate.toLocaleDateString('pt-BR')}`
+                                          : isFinished 
                                           ? `Reposição Vencida (${endDate.toLocaleDateString('pt-BR')})` 
                                           : isDueSoon 
                                           ? `Repor em ${daysRemaining} ${daysRemaining === 1 ? 'dia' : 'dias'}` 
@@ -1816,21 +1850,21 @@ export function PatientDetails() {
                                     </div>
                                     <span className={cn(
                                       "text-[9px] uppercase font-black px-1.5 py-0.5 rounded shrink-0",
-                                      isFinished ? "bg-rose-200 text-rose-900" : isDueSoon ? "bg-amber-200 text-amber-900" : "bg-emerald-200 text-emerald-900"
+                                      !hasStarted ? "bg-sky-200 text-sky-900" : isFinished ? "bg-rose-200 text-rose-900" : isDueSoon ? "bg-amber-200 text-amber-900" : "bg-emerald-200 text-emerald-900"
                                     )}>
-                                      {isFinished ? 'Entregar Nova' : isDueSoon ? 'Atenção' : 'No Prazo'}
+                                      {!hasStarted ? 'Agendado' : isFinished ? 'Entregar Nova' : isDueSoon ? 'Atenção' : 'No Prazo'}
                                     </span>
                                   </div>
 
                                   <div className="flex justify-between items-center text-[11px] uppercase tracking-wider">
                                     <span className="font-bold text-slate-500">Progresso</span>
-                                    <span className={cn("font-black", isFinished ? "text-rose-600" : "text-emerald-600")}>
+                                    <span className={cn("font-black", !hasStarted ? "text-sky-600" : isFinished ? "text-rose-600" : "text-emerald-600")}>
                                       {Math.min(daysTaken, durationDays)} / {durationDays} dias
                                     </span>
                                   </div>
                                   <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
                                     <div 
-                                      className={cn("h-full rounded-full transition-all", isFinished ? "bg-rose-500" : isDueSoon ? "bg-amber-500" : "bg-emerald-500")}
+                                      className={cn("h-full rounded-full transition-all", !hasStarted ? "bg-sky-400" : isFinished ? "bg-rose-500" : isDueSoon ? "bg-amber-500" : "bg-emerald-500")}
                                       style={{ width: `${Math.min((daysTaken / durationDays) * 100, 100)}%` }}
                                     />
                                   </div>
@@ -2321,7 +2355,10 @@ export function PatientDetails() {
                                         <span className="text-[10px] text-emerald-600 font-bold uppercase tracking-tight">Posologia / Orientação</span>
                                         <span className="text-emerald-800">{p.treatment}</span>
                                         {p.duration_days && (
-                                          <span className="text-[10px] text-slate-500 font-semibold mt-0.5">Duração: {p.duration_days} dias</span>
+                                          <span className="text-[10px] text-slate-500 font-semibold mt-0.5">
+                                            Duração: {p.duration_days} dias
+                                            {p.start_date && p.start_date !== event.date ? ` • Início: ${formatDisplayDate(p.start_date)}` : ''}
+                                          </span>
                                         )}
                                       </div>
                                     )}
@@ -2671,11 +2708,12 @@ export function PatientDetails() {
                     const selectedItem = items.find(i => i.id === p.item_id);
                     const isPill = selectedItem?.dosage_form === 'comprimido';
                     const isLiquid = selectedItem?.dosage_form === 'liquido';
+                    const effectiveStartDate = p.start_date || eventDate;
                     const calc = calculateMedicationDuration(
                       selectedItem, 
                       p.treatment, 
                       parseInt(p.quantity) || 1, 
-                      eventDate
+                      effectiveStartDate
                     );
 
                     return (
@@ -2853,6 +2891,34 @@ export function PatientDetails() {
                             )}
                           </div>
                         )}
+
+                        {/* Start Date Option */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
+                          <div className="flex items-center gap-2">
+                            <label className="text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
+                              Início da contagem de uso:
+                            </label>
+                            <input
+                              type="date"
+                              value={p.start_date || eventDate}
+                              onChange={e => updatePrescription(p.id, 'start_date', e.target.value)}
+                              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
+                            />
+                          </div>
+                          {p.start_date && p.start_date !== eventDate ? (
+                            <button
+                              type="button"
+                              onClick={() => updatePrescription(p.id, 'start_date', '')}
+                              className="text-[10px] font-bold text-emerald-600 hover:underline cursor-pointer"
+                            >
+                              Usar dia da entrega ({formatDisplayDate(eventDate)})
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-slate-400">
+                              Contando a partir do dia da entrega
+                            </span>
+                          )}
+                        </div>
 
                         {/* Calculation Feedback / Renewal Date */}
                         {selectedItem && (
