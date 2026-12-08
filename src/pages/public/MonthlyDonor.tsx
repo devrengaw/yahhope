@@ -189,9 +189,9 @@ export function MonthlyDonor() {
 
   // Sincroniza plano ou valor vindo da URL
   useEffect(() => {
-    if (urlMethod === 'pix') {
+    if (urlMethod === 'pix' && urlMode !== 'general') {
       setPaymentMethod('pix');
-    } else if (urlMethod === 'card') {
+    } else if (urlMethod === 'card' || urlMode === 'general') {
       setPaymentMethod('card');
     }
     if (urlMonths) {
@@ -311,7 +311,8 @@ export function MonthlyDonor() {
     setIsLoading(true);
 
     try {
-      const effectivePlanMonths = donationType === 'sponsorship' && paymentMethod === 'pix' ? pixPackageMonths : 1;
+      const effectivePaymentMethod = donationType === 'general' ? 'card' : paymentMethod;
+      const effectivePlanMonths = donationType === 'sponsorship' && effectivePaymentMethod === 'pix' ? pixPackageMonths : 1;
 
       // Salva/atualiza o lead na tabela de retornos da campanha
       submitCampaignLead({
@@ -356,15 +357,15 @@ export function MonthlyDonor() {
         body: JSON.stringify({
           campaignId: currentCampaign?.id || '1',
           amount: currentAmount,
-          isMonthly: donationType === 'sponsorship' ? paymentMethod !== 'pix' : true,
-          paymentMethod,
+          isMonthly: donationType === 'sponsorship' ? effectivePaymentMethod !== 'pix' : true,
+          paymentMethod: effectivePaymentMethod,
           planMonths: effectivePlanMonths,
           type: donationType === 'sponsorship' ? 'sponsorship' : 'donation',
           quotasCount: calculatedQuotas,
           donorName: finalName,
           donorEmail: finalEmail,
           donorPhone: finalPhone,
-          successUrl: `${window.location.origin}/mantenedor?status=success&mode=${donationType}&method=${paymentMethod}&months=${effectivePlanMonths}&quotas=${calculatedQuotas}&amount=${currentAmount}&name=${encodeURIComponent(finalName)}&email=${encodeURIComponent(finalEmail)}`,
+          successUrl: `${window.location.origin}/mantenedor?status=success&mode=${donationType}&method=${effectivePaymentMethod}&months=${effectivePlanMonths}&quotas=${calculatedQuotas}&amount=${currentAmount}&name=${encodeURIComponent(finalName)}&email=${encodeURIComponent(finalEmail)}`,
           cancelUrl: `${window.location.origin}/mantenedor?status=cancel`
         })
       });
@@ -1003,7 +1004,10 @@ export function MonthlyDonor() {
 
                   <button
                     type="button"
-                    onClick={() => setDonationType('general')}
+                    onClick={() => {
+                      setDonationType('general');
+                      setPaymentMethod('card');
+                    }}
                     className={cn(
                       "py-2.5 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 text-center cursor-pointer",
                       donationType === 'general'
@@ -1018,7 +1022,7 @@ export function MonthlyDonor() {
 
                 <p className="text-center text-[11px] text-slate-500 mb-3 font-gotham-regular min-h-[1.25rem] flex items-center justify-center">
                   {donationType === 'sponsorship' ? (
-                    <span>{tr(`Cotas de R$ ${quotaCost}/mês • `, `Shares of R$ ${quotaCost}/mo • `)}<strong className="font-gotham-bold text-[#F49853]">{tr('Alocação justa e perfil por e-mail', 'Fair allocation & profile via email')}</strong></span>
+                    <span>{tr(`Cotas de R$ ${quotaCost}/mês`, `Shares of R$ ${quotaCost}/mo`)}</span>
                   ) : (
                     <span>{tr('Recorrência mensal que sustenta o ', 'Monthly recurring support that sustains the ')}<strong className="font-gotham-bold text-slate-900">{tr('custo global do projeto', 'overall project cost')}</strong></span>
                   )}
@@ -1186,35 +1190,47 @@ export function MonthlyDonor() {
                     <label className="block text-xs font-gotham-bold text-slate-700">
                       {tr('Forma de Pagamento', 'Payment Method')}
                     </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod('card')}
-                        className={cn(
-                          "py-3 px-3 rounded-xl border-2 flex items-center justify-center gap-2 font-gotham-bold text-xs uppercase tracking-wider transition-all cursor-pointer",
-                          paymentMethod === 'card'
-                            ? "bg-slate-900 border-slate-900 text-white"
-                            : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
-                        )}
-                      >
-                        <CreditCard size={16} />
-                        <span>{tr('Cartão Mensal', 'Monthly Card')}</span>
-                      </button>
+                    {donationType === 'sponsorship' ? (
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('card')}
+                          className={cn(
+                            "py-4 px-3 rounded-xl border-2 flex items-center justify-center gap-2 font-gotham-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer",
+                            paymentMethod === 'card'
+                              ? "bg-slate-900 border-slate-900 text-white shadow-sm"
+                              : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                          )}
+                        >
+                          <CreditCard size={17} className="shrink-0" />
+                          <span>{tr('Cartão Mensal', 'Monthly Card')}</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod('pix')}
-                        className={cn(
-                          "py-3 px-3 rounded-xl border-2 flex items-center justify-center gap-2 font-gotham-bold text-xs uppercase tracking-wider transition-all cursor-pointer",
-                          paymentMethod === 'pix'
-                            ? "bg-[#F49853] border-[#F49853] text-white"
-                            : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
-                        )}
-                      >
-                        <QrCode size={16} />
-                        <span>{donationType === 'sponsorship' ? tr('PIX (3, 6 ou 12m)', 'PIX (3, 6 or 12m)') : tr('PIX Mensal', 'Monthly PIX')}</span>
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('pix')}
+                          className={cn(
+                            "py-4 px-3 rounded-xl border-2 flex items-center justify-center gap-2 font-gotham-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer",
+                            paymentMethod === 'pix'
+                              ? "bg-[#F49853] border-[#F49853] text-white shadow-sm"
+                              : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                          )}
+                        >
+                          <QrCode size={17} className="shrink-0" />
+                          <span className="leading-tight text-center">
+                            PIX
+                            <span className="block text-[10px] font-gotham-medium normal-case tracking-normal opacity-90">
+                              {tr('(3, 6 ou 12 meses)', '(3, 6 or 12 months)')}
+                            </span>
+                          </span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="py-3.5 px-4 rounded-xl border-2 border-slate-900 bg-slate-900 text-white flex items-center justify-center gap-2 font-gotham-bold text-xs uppercase tracking-wider">
+                        <CreditCard size={16} />
+                        <span>{tr('Cartão Mensal (Recorrência Automática)', 'Monthly Card (Automatic Recurring)')}</span>
+                      </div>
+                    )}
 
                     {/* Seletor de Pacote PIX 3, 6 ou 12 meses quando em modo Apadrinhamento */}
                     {donationType === 'sponsorship' && paymentMethod === 'pix' && (

@@ -35,7 +35,7 @@ export function ManageMonthlyPlanModal({
   const [activeTab, setActiveTab] = useState<'update' | 'cancel'>('update');
   const [selectedAmount, setSelectedAmount] = useState<number>(currentAmount > 0 ? currentAmount : 100);
   const [customAmount, setCustomAmount] = useState<string>('');
-  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'card'>('pix');
+  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'card'>('card');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -259,44 +259,20 @@ export function ManageMonthlyPlanModal({
                 <label className="text-xs font-gotham-bold uppercase tracking-wider text-slate-500 block mb-2">
                   {tr('Forma de Cobrança', 'Billing Method')}
                 </label>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('pix')}
-                    className={`p-3 rounded-xl border flex items-center justify-center gap-2 font-gotham-bold text-xs transition-all cursor-pointer ${
-                      paymentMethod === 'pix'
-                        ? 'border-[#F49853] bg-orange-50 text-[#F49853] ring-2 ring-[#F49853]/20'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <QrCode size={16} />
-                    <span>{tr('PIX Mensal', 'Monthly PIX')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('card')}
-                    className={`p-3 rounded-xl border flex items-center justify-center gap-2 font-gotham-bold text-xs transition-all cursor-pointer ${
-                      paymentMethod === 'card'
-                        ? 'border-[#F49853] bg-orange-50 text-[#F49853] ring-2 ring-[#F49853]/20'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <CreditCard size={16} />
-                    <span>{tr('Cartão de Crédito', 'Credit Card')}</span>
-                  </button>
+                <div className="p-3 rounded-xl border border-[#F49853] bg-orange-50 text-[#F49853] ring-2 ring-[#F49853]/20 flex items-center justify-center gap-2 font-gotham-bold text-xs">
+                  <CreditCard size={16} />
+                  <span>{tr('Cartão de Crédito (Recorrência Mensal)', 'Credit Card (Monthly Recurring)')}</span>
                 </div>
-                {paymentMethod === 'card' && (
-                  <div className="mt-2 p-2.5 bg-blue-50/70 border border-blue-200/70 rounded-xl text-[11px] text-blue-900 font-gotham-light flex items-center gap-2">
-                    <ShieldCheck size={14} className="text-blue-600 shrink-0" />
-                    <span>
-                      <strong>{tr('Não compromete seu limite:', 'Does not tie up your credit limit:')}</strong>{' '}
-                      {tr(
-                        'cobrança mensal avulsa, sem parcelamento e sem bloquear o limite total do cartão.',
-                        'single monthly charge, without installments or holding your full card limit.'
-                      )}
-                    </span>
-                  </div>
-                )}
+                <div className="mt-2 p-2.5 bg-blue-50/70 border border-blue-200/70 rounded-xl text-[11px] text-blue-900 font-gotham-light flex items-center gap-2">
+                  <ShieldCheck size={14} className="text-blue-600 shrink-0" />
+                  <span>
+                    <strong>{tr('Não compromete seu limite:', 'Does not tie up your credit limit:')}</strong>{' '}
+                    {tr(
+                      'cobrança mensal avulsa, sem parcelamento e sem bloquear o limite total do cartão.',
+                      'single monthly charge, without installments or holding your full card limit.'
+                    )}
+                  </span>
+                </div>
               </div>
 
               {/* Botão de Ação */}

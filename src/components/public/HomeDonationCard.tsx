@@ -304,7 +304,9 @@ export function HomeDonationCard({
     setIsCheckingOut(true);
 
     try {
-      const activePayMethod = headerTab === 'sponsorship' ? sponsorshipPayMethod : generalPayMethod;
+      const activePayMethod = headerTab === 'sponsorship'
+        ? sponsorshipPayMethod
+        : (isSingleDonation ? generalPayMethod : 'card');
       const isPixPayment = activePayMethod === 'pix';
       const isSponsorshipPix = headerTab === 'sponsorship' && isPixPayment;
       const effectivePlanMonths = isSponsorshipPix ? sponsorshipPixMonths : 1;
@@ -608,7 +610,7 @@ export function HomeDonationCard({
 
       <p className="text-center text-[11px] text-slate-500 mb-3 font-gotham-regular min-h-[1.25rem] flex items-center justify-center">
         {headerTab === 'sponsorship' ? (
-          <span>{tr(`Cotas de R$ ${quotaCost}/mês • `, `Shares of R$ ${quotaCost}/mo • `)}<strong className="font-gotham-bold text-[#F49853]">{tr('Alocação justa e perfil por e-mail', 'Fair allocation & profile via email')}</strong></span>
+          <span>{tr(`Cotas de R$ ${quotaCost}/mês`, `Shares of R$ ${quotaCost}/mo`)}</span>
         ) : isSingleDonation ? (
           <span>{tr('Doação pontual sem mensalidade que impulsiona a ', 'One-time donation with no subscription that boosts the ')}<strong className="font-gotham-bold text-[#F49853]">{tr('régua de arrecadação', 'fundraising tracker')}</strong></span>
         ) : (
@@ -653,32 +655,37 @@ export function HomeDonationCard({
 
               {/* Seletor de Forma de Pagamento do Apadrinhamento: Cartão Mensal vs Pacote PIX (3, 6 ou 12 meses) */}
               <div className="pt-1 space-y-2">
-                <div className="flex items-center justify-between bg-slate-50 p-1 rounded-xl border border-slate-200/80">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setSponsorshipPayMethod('card')}
                     className={cn(
-                      "flex-1 py-1.5 rounded-lg text-[11px] font-gotham-bold transition-all flex items-center justify-center gap-1 cursor-pointer",
+                      "py-3 px-3 rounded-xl border-2 text-xs font-gotham-bold transition-all flex items-center justify-center gap-2 cursor-pointer",
                       sponsorshipPayMethod === 'card'
-                        ? "bg-slate-900 text-white shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-slate-900 border-slate-900 text-white shadow-sm"
+                        : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     )}
                   >
-                    <CreditCard size={11} />
+                    <CreditCard size={15} className="shrink-0" />
                     <span>{tr('Cartão Mensal', 'Monthly Card')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setSponsorshipPayMethod('pix')}
                     className={cn(
-                      "flex-1 py-1.5 rounded-lg text-[11px] font-gotham-bold transition-all flex items-center justify-center gap-1 cursor-pointer",
+                      "py-3 px-3 rounded-xl border-2 text-xs font-gotham-bold transition-all flex items-center justify-center gap-2 cursor-pointer",
                       sponsorshipPayMethod === 'pix'
-                        ? "bg-[#F49853] text-white shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-[#F49853] border-[#F49853] text-white shadow-sm"
+                        : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     )}
                   >
-                    <QrCode size={11} />
-                    <span>{tr('PIX (3, 6 ou 12m)', 'PIX (3, 6 or 12m)')}</span>
+                    <QrCode size={15} className="shrink-0" />
+                    <span className="leading-tight text-center">
+                      PIX
+                      <span className="block text-[10px] font-gotham-medium opacity-90">
+                        {tr('(3, 6 ou 12 meses)', '(3, 6 or 12 months)')}
+                      </span>
+                    </span>
                   </button>
                 </div>
 
@@ -733,30 +740,33 @@ export function HomeDonationCard({
         <div className="space-y-2.5 mb-3 animate-fade-in">
           
           {/* Botão Seletor: Recorrente Mensal vs Doação Pontual */}
-          <div className="flex items-center justify-between bg-slate-50 p-1 rounded-xl border border-slate-200/80 mb-2">
+          <div className="grid grid-cols-2 gap-2 mb-2.5">
             <button
               type="button"
-              onClick={() => setIsSingleDonation(false)}
+              onClick={() => {
+                setIsSingleDonation(false);
+                setGeneralPayMethod('card');
+              }}
               className={cn(
-                "flex-1 py-1.5 rounded-lg text-[11px] font-gotham-bold transition-all text-center cursor-pointer",
+                "py-3 px-3 rounded-xl border-2 text-xs font-gotham-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer",
                 !isSingleDonation
-                  ? "bg-slate-900 text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-slate-900 border-slate-900 text-white shadow-sm"
+                  : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               )}
             >
-              {tr('Mensal (Recorrente)', 'Monthly (Recurring)')}
+              <span>{tr('Mensal (Recorrente)', 'Monthly (Recurring)')}</span>
             </button>
             <button
               type="button"
               onClick={() => setIsSingleDonation(true)}
               className={cn(
-                "flex-1 py-1.5 rounded-lg text-[11px] font-gotham-bold transition-all text-center flex items-center justify-center gap-1 cursor-pointer",
+                "py-3 px-3 rounded-xl border-2 text-xs font-gotham-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer",
                 isSingleDonation
-                  ? "bg-[#F49853] text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-[#F49853] border-[#F49853] text-white shadow-sm"
+                  : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               )}
             >
-              <CreditCard size={11} />
+              <CreditCard size={14} className="shrink-0" />
               <span>{tr('Doação Pontual', 'One-Time Gift')}</span>
             </button>
           </div>
@@ -881,37 +891,44 @@ export function HomeDonationCard({
         </div>
       )}
 
-      {/* Seletor de Forma de Pagamento para Mantenedor / Doação Geral: Cartão vs PIX */}
+      {/* Seletor de Forma de Pagamento para Mantenedor / Doação Geral: Cartão (Recorrente) ou Cartão vs PIX (Pontual) */}
       {headerTab === 'general' && (
         <div className="mb-3 animate-fade-in">
-          <div className="flex items-center justify-between bg-slate-50 p-1 rounded-xl border border-slate-200/80">
-            <button
-              type="button"
-              onClick={() => setGeneralPayMethod('card')}
-              className={cn(
-                "flex-1 py-1.5 rounded-lg text-[11px] font-gotham-bold transition-all flex items-center justify-center gap-1 cursor-pointer",
-                generalPayMethod === 'card'
-                  ? "bg-slate-900 text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              <CreditCard size={11} />
-              <span>{isSingleDonation ? tr('Cartão', 'Card') : tr('Cartão Mensal', 'Monthly Card')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setGeneralPayMethod('pix')}
-              className={cn(
-                "flex-1 py-1.5 rounded-lg text-[11px] font-gotham-bold transition-all flex items-center justify-center gap-1 cursor-pointer",
-                generalPayMethod === 'pix'
-                  ? "bg-[#F49853] text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              <QrCode size={11} />
-              <span>{isSingleDonation ? tr('PIX Instantâneo', 'Instant PIX') : tr('PIX Mensal', 'Monthly PIX')}</span>
-            </button>
-          </div>
+          {isSingleDonation ? (
+            <div className="flex items-center justify-between bg-slate-50 p-1 rounded-xl border border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => setGeneralPayMethod('card')}
+                className={cn(
+                  "flex-1 py-2 rounded-lg text-xs font-gotham-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+                  generalPayMethod === 'card'
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                <CreditCard size={13} />
+                <span>{tr('Cartão', 'Card')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setGeneralPayMethod('pix')}
+                className={cn(
+                  "flex-1 py-2 rounded-lg text-xs font-gotham-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
+                  generalPayMethod === 'pix'
+                    ? "bg-[#F49853] text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                <QrCode size={13} />
+                <span>{tr('PIX Instantâneo', 'Instant PIX')}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-slate-900 text-white text-xs font-gotham-bold shadow-xs">
+              <CreditCard size={14} />
+              <span>{tr('Cartão Mensal (Recorrência Automática)', 'Monthly Card (Automatic Recurring)')}</span>
+            </div>
+          )}
         </div>
       )}
 
