@@ -4,9 +4,10 @@ import webpush from 'npm:web-push@3.6.7';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL') as string;
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') as string;
-const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY') || '';
-const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY') || '';
-const vapidSubject = Deno.env.get('VAPID_SUBJECT') || 'mailto:contato@yahhope.com';
+const cleanSecret = (val?: string) => (val || '').trim().replace(/^["']|["']$/g, '');
+const vapidPublicKey = cleanSecret(Deno.env.get('VAPID_PUBLIC_KEY'));
+const vapidPrivateKey = cleanSecret(Deno.env.get('VAPID_PRIVATE_KEY'));
+const vapidSubject = cleanSecret(Deno.env.get('VAPID_SUBJECT')) || 'mailto:contato@yahhope.com';
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
@@ -159,11 +160,22 @@ serve(async (req) => {
           success: false,
           error: 'VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY não estão configuradas nas secrets do Supabase.',
         }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
       );
     }
 
-    webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+    try {
+      webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+    } catch (vapidErr: unknown) {
+      const vapidMsg = vapidErr instanceof Error ? vapidErr.message : String(vapidErr);
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: `Chaves VAPID inválidas no Supabase Secrets: ${vapidMsg}`,
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      );
+    }
 
     const {
       title,
@@ -286,7 +298,7 @@ serve(async (req) => {
     const message = err instanceof Error ? err.message : 'Erro interno ao enviar push.';
     return new Response(
       JSON.stringify({ success: false, error: message }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     );
   }
 });

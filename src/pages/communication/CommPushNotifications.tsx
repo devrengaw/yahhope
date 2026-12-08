@@ -72,6 +72,24 @@ export function CommPushNotifications() {
   const [sendingTest, setSendingTest] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const extractInvokeError = async (err: unknown, fallback: string): Promise<string> => {
+    const anyErr = err as { message?: string; context?: Response };
+    if (anyErr?.context && typeof anyErr.context.text === 'function') {
+      try {
+        const raw = await anyErr.context.text();
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed?.error) return String(parsed.error);
+        } catch {
+          if (raw) return raw.slice(0, 300);
+        }
+      } catch {
+        // Ignore read errors
+      }
+    }
+    return anyErr?.message || fallback;
+  };
+
   const fetchStats = async () => {
     setLoadingStats(true);
     setStatsError(null);
@@ -131,7 +149,8 @@ export function CommPushNotifications() {
       });
 
       if (error) {
-        setFeedback({ type: 'error', text: error.message || 'Erro ao enviar teste.' });
+        const msg = await extractInvokeError(error, 'Erro ao enviar teste.');
+        setFeedback({ type: 'error', text: msg });
       } else if (data?.success) {
         if (data.sent > 0) {
           setFeedback({
@@ -190,7 +209,8 @@ export function CommPushNotifications() {
       });
 
       if (error) {
-        setFeedback({ type: 'error', text: error.message || 'Erro ao enviar notificações.' });
+        const msg = await extractInvokeError(error, 'Erro ao enviar notificações.');
+        setFeedback({ type: 'error', text: msg });
       } else if (data?.success) {
         setFeedback({
           type: 'success',
