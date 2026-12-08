@@ -1020,13 +1020,11 @@ export function MonthlyDonor() {
                   </button>
                 </div>
 
-                <p className="text-center text-[11px] text-slate-500 mb-3 font-gotham-regular min-h-[1.25rem] flex items-center justify-center">
-                  {donationType === 'sponsorship' ? (
-                    <span>{tr(`Cotas de R$ ${quotaCost}/mês`, `Shares of R$ ${quotaCost}/mo`)}</span>
-                  ) : (
+                {donationType === 'general' && (
+                  <p className="text-center text-[11px] text-slate-500 mb-3 font-gotham-regular min-h-[1.25rem] flex items-center justify-center">
                     <span>{tr('Recorrência mensal que sustenta o ', 'Monthly recurring support that sustains the ')}<strong className="font-gotham-bold text-slate-900">{tr('custo global do projeto', 'overall project cost')}</strong></span>
-                  )}
-                </p>
+                  </p>
+                )}
 
                 {/* QUANTIDADE DE CRIANÇAS DENTRO DA CAIXA DE DOAÇÃO (COMO NOS OUTROS LUGARES) */}
                 {donationType === 'sponsorship' && (
@@ -1065,7 +1063,7 @@ export function MonthlyDonor() {
 
                         <div className="p-2.5 bg-amber-50/70 border border-amber-200/60 rounded-xl text-[11px] text-amber-900 leading-snug flex items-center gap-2">
                           <Sparkles size={14} className="text-[#F49853] shrink-0" />
-                          <span>{tr('Distribuição justa: o perfil do afilhado é enviado após a confirmação.', 'Fair distribution: your sponsored child’s profile is sent after confirmation.')}</span>
+                          <span>{tr('Após confirmar o apadrinhamento, você receberá no seu e-mail o acesso exclusivo ao Portal do Apadrinhador para acompanhar sua criança.', 'After confirming your sponsorship, you will receive exclusive access to the Sponsor Portal by email to follow your child.')}</span>
                         </div>
                   </div>
                 )}

@@ -608,15 +608,15 @@ export function HomeDonationCard({
         </button>
       </div>
 
-      <p className="text-center text-[11px] text-slate-500 mb-3 font-gotham-regular min-h-[1.25rem] flex items-center justify-center">
-        {headerTab === 'sponsorship' ? (
-          <span>{tr(`Cotas de R$ ${quotaCost}/mês`, `Shares of R$ ${quotaCost}/mo`)}</span>
-        ) : isSingleDonation ? (
-          <span>{tr('Doação pontual sem mensalidade que impulsiona a ', 'One-time donation with no subscription that boosts the ')}<strong className="font-gotham-bold text-[#F49853]">{tr('régua de arrecadação', 'fundraising tracker')}</strong></span>
-        ) : (
-          <span>{tr('Recorrência mensal que sustenta o ', 'Monthly recurring support that sustains the ')}<strong className="font-gotham-bold text-slate-900">{tr('custo global do projeto', 'overall project cost')}</strong></span>
-        )}
-      </p>
+      {headerTab === 'general' && (
+        <p className="text-center text-[11px] text-slate-500 mb-3 font-gotham-regular min-h-[1.25rem] flex items-center justify-center">
+          {isSingleDonation ? (
+            <span>{tr('Doação pontual sem mensalidade que impulsiona a ', 'One-time donation with no subscription that boosts the ')}<strong className="font-gotham-bold text-[#F49853]">{tr('régua de arrecadação', 'fundraising tracker')}</strong></span>
+          ) : (
+            <span>{tr('Recorrência mensal que sustenta o ', 'Monthly recurring support that sustains the ')}<strong className="font-gotham-bold text-slate-900">{tr('custo global do projeto', 'overall project cost')}</strong></span>
+          )}
+        </p>
+      )}
 
       {/* CONTEÚDO DA ABA 1: APADRINHAMENTO DE CRIANÇA (COTAS) */}
       {headerTab === 'sponsorship' && (
@@ -728,8 +728,8 @@ export function HomeDonationCard({
                 <Sparkles size={14} className="text-[#F49853] shrink-0" />
                 <span>
                   {sponsorshipPayMethod === 'pix'
-                    ? tr(`Pacote de ${sponsorshipPixMonths} meses via PIX. O perfil do afilhado é enviado por e-mail.`, `${sponsorshipPixMonths}-month PIX package. Your sponsored child’s profile is sent by email.`)
-                    : tr('Distribuição justa: o perfil do afilhado é enviado após a confirmação.', 'Fair distribution: your sponsored child’s profile is sent after confirmation.')}
+                    ? tr(`Pacote de ${sponsorshipPixMonths} meses via PIX. Após a confirmação, você receberá no seu e-mail o acesso ao Portal do Apadrinhador.`, `${sponsorshipPixMonths}-month PIX package. After confirmation, you will receive access to the Sponsor Portal by email.`)
+                    : tr('Após confirmar o apadrinhamento, você receberá no seu e-mail o acesso exclusivo ao Portal do Apadrinhador para acompanhar sua criança.', 'After confirming your sponsorship, you will receive exclusive access to the Sponsor Portal by email to follow your child.')}
                 </span>
               </div>
         </div>
