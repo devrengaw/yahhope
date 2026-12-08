@@ -29,6 +29,7 @@ import { usePatients } from '../../contexts/PatientContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { optimizeImageFile } from '../../lib/imageUpload';
 import { sendWebPushNotification } from '../../lib/webPush';
+import { supabase } from '../../lib/supabase';
 
 export function ImpactFeedManager() {
   const { feedItems, updateFeedItem, approveFeedItem, rejectFeedItem, deleteFeedItem, addFeedItem } = useImpact();
@@ -259,6 +260,27 @@ export function ImpactFeedManager() {
         childId: finalChildId,
         imgUrl: finalImgUrl,
       });
+    } else if (finalStatus === 'scheduled' && scheduledIso && sendPushOnPublish) {
+      const cleanBody =
+        finalContent.length > 140 ? `${finalContent.slice(0, 137)}...` : finalContent;
+      const publicImage =
+        finalImgUrl && finalImgUrl.startsWith('http') ? finalImgUrl : null;
+      supabase
+        .from('scheduled_push_notifications')
+        .insert({
+          title: finalTitle,
+          body: cleanBody,
+          url: finalChildId ? '/portal/sponsorship' : '/portal/dashboard',
+          image: publicImage,
+          target_mode: finalChildId ? 'child' : 'supporters',
+          child_id: finalChildId || null,
+          scheduled_for: scheduledIso,
+          status: 'pending',
+          created_by: user?.id || null,
+        })
+        .then(({ error }) => {
+          if (error) console.warn('Erro ao agendar push da atualização:', error.message);
+        });
     }
 
     setIsCreateModalOpen(false);
@@ -807,7 +829,7 @@ export function ImpactFeedManager() {
                   </div>
                 )}
 
-                {!newIsScheduled && newStatus === 'published' && (
+                {(newIsScheduled || newStatus === 'published') && (
                   <label className="flex items-center gap-3 pt-2 border-t border-slate-200 cursor-pointer select-none">
                     <input
                       type="checkbox"

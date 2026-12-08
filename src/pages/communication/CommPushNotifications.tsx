@@ -10,6 +10,11 @@ import {
   Sparkles,
   Globe,
   Apple,
+  Calendar,
+  Clock,
+  Trash2,
+  XCircle,
+  Play,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotification } from '../../contexts/NotificationContext';
@@ -18,6 +23,7 @@ import { supabase } from '../../lib/supabase';
 import {
   getWebPushCapabilities,
   getWebPushStats,
+  processScheduledPushNotifications,
   PushSegment,
   sendWebPushNotification,
   WebPushStats,
@@ -31,6 +37,24 @@ interface SupporterOption {
   name: string;
   email: string;
   role: string;
+}
+
+interface ScheduledPushItem {
+  id: string;
+  title: string;
+  body: string;
+  url: string;
+  image: string | null;
+  target_mode: TargetMode;
+  child_id: string | null;
+  target_user_id: string | null;
+  scheduled_for: string;
+  status: 'pending' | 'sent' | 'failed' | 'cancelled';
+  sent_at: string | null;
+  sent_count: number;
+  failed_count: number;
+  error_message: string | null;
+  created_at: string;
 }
 
 const DESTINATION_OPTIONS = [
@@ -67,6 +91,12 @@ export function CommPushNotifications() {
   const [body, setBody] = useState('');
   const [url, setUrl] = useState('/portal/dashboard');
   const [imageUrl, setImageUrl] = useState('');
+  const [isScheduled, setIsScheduled] = useState(false);
+  const [scheduledFor, setScheduledFor] = useState('');
+
+  const [scheduledItems, setScheduledItems] = useState<ScheduledPushItem[]>([]);
+  const [loadingScheduled, setLoadingScheduled] = useState(true);
+  const [processingScheduled, setProcessingScheduled] = useState(false);
 
   const [sending, setSending] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
@@ -109,8 +139,29 @@ export function CommPushNotifications() {
     }
   };
 
+  const fetchScheduled = async () => {
+    setLoadingScheduled(true);
+    try {
+      const { data } = await supabase
+        .from('scheduled_push_notifications')
+        .select('*')
+        .order('scheduled_for', { ascending: false })
+        .limit(50);
+      if (data) {
+        setScheduledItems(data as ScheduledPushItem[]);
+      }
+    } finally {
+      setLoadingScheduled(false);
+    }
+  };
+
   useEffect(() => {
     fetchStats();
+    processScheduledPushNotifications()
+      .catch(() => {})
+      .finally(() => {
+        fetchScheduled();
+      });
     supabase
       .from('users')
       .select('id, name, email, role')
@@ -188,11 +239,49 @@ export function CommPushNotifications() {
       setFeedback({ type: 'error', text: 'Selecione o mantenedor para enviar a notificação.' });
       return;
     }
+    if (isScheduled && !scheduledFor) {
+      setFeedback({ type: 'error', text: 'Escolha a data e hora para programar a notificação.' });
+      return;
+    }
 
     setSending(true);
     setFeedback(null);
 
     try {
+      if (isScheduled) {
+        const scheduledIso = new Date(scheduledFor).toISOString();
+        const { error: insertErr } = await supabase
+          .from('scheduled_push_notifications')
+          .insert({
+            title: title.trim(),
+            body: body.trim(),
+            url: url.trim() || '/portal/dashboard',
+            image: imageUrl.trim() || null,
+            target_mode: targetMode,
+            child_id: targetMode === 'child' ? selectedChildId : null,
+            target_user_id: targetMode === 'user' ? selectedUserId : null,
+            scheduled_for: scheduledIso,
+            status: 'pending',
+            created_by: user?.id || null,
+          });
+
+        if (insertErr) {
+          setFeedback({ type: 'error', text: `Erro ao agendar: ${insertErr.message}` });
+        } else {
+          setFeedback({
+            type: 'success',
+            text: `Notificação programada para ${new Date(scheduledIso).toLocaleString('pt-BR')}!`,
+          });
+          setTitle('');
+          setBody('');
+          setImageUrl('');
+          setIsScheduled(false);
+          setScheduledFor('');
+          fetchScheduled();
+        }
+        return;
+      }
+
       const segment: PushSegment | undefined =
         targetMode === 'child' || targetMode === 'user' ? undefined : targetMode;
 
@@ -231,6 +320,109 @@ export function CommPushNotifications() {
       setSending(false);
       fetchStats();
     }
+  };
+
+  const handleProcessDue = async () => {
+    setProcessingScheduled(true);
+    setFeedback(null);
+    try {
+      const { data, error } = await processScheduledPushNotifications();
+      if (error) {
+        const msg = await extractInvokeError(error, 'Erro ao processar agendadas.');
+        setFeedback({ type: 'error', text: msg });
+      } else if (data?.success) {
+        setFeedback({
+          type: 'success',
+          text:
+            data.processed > 0
+              ? `${data.processed} notificação(ões) agendada(s) processada(s) (${data.sent} envio(s)).`
+              : 'Nenhuma notificação agendada vencida no momento.',
+        });
+      } else {
+        setFeedback({ type: 'error', text: data?.error || 'Falha ao processar agendadas.' });
+      }
+    } finally {
+      setProcessingScheduled(false);
+      fetchScheduled();
+    }
+  };
+
+  const handleSendScheduledNow = async (item: ScheduledPushItem) => {
+    setProcessingScheduled(true);
+    setFeedback(null);
+    try {
+      const segment: PushSegment | undefined =
+        item.target_mode === 'child' || item.target_mode === 'user' ? undefined : item.target_mode;
+
+      const { data, error } = await sendWebPushNotification({
+        title: item.title,
+        body: item.body,
+        url: item.url || '/portal/dashboard',
+        image: item.image || undefined,
+        tag: `scheduled-${item.id}`,
+        segment,
+        childId: item.target_mode === 'child' && item.child_id ? item.child_id : undefined,
+        userIds: item.target_mode === 'user' && item.target_user_id ? [item.target_user_id] : undefined,
+        broadcast: item.target_mode === 'all',
+      });
+
+      if (error) {
+        const msg = await extractInvokeError(error, 'Erro ao enviar agora.');
+        setFeedback({ type: 'error', text: msg });
+        return;
+      }
+
+      if (data?.success) {
+        await supabase
+          .from('scheduled_push_notifications')
+          .update({
+            status: 'sent',
+            sent_at: new Date().toISOString(),
+            sent_count: data.sent || 0,
+            failed_count: data.failed || 0,
+            error_message: null,
+          })
+          .eq('id', item.id);
+        setFeedback({
+          type: 'success',
+          text: `Notificação enviada agora para ${data.sent} aparelho(s)!`,
+        });
+      } else {
+        setFeedback({ type: 'error', text: data?.error || 'Falha ao enviar agora.' });
+      }
+    } finally {
+      setProcessingScheduled(false);
+      fetchScheduled();
+      fetchStats();
+    }
+  };
+
+  const handleCancelScheduled = async (id: string) => {
+    await supabase
+      .from('scheduled_push_notifications')
+      .update({ status: 'cancelled' })
+      .eq('id', id);
+    fetchScheduled();
+  };
+
+  const handleDeleteScheduled = async (id: string) => {
+    await supabase.from('scheduled_push_notifications').delete().eq('id', id);
+    fetchScheduled();
+  };
+
+  const formatTargetLabel = (item: ScheduledPushItem) => {
+    if (item.target_mode === 'supporters') return 'Mantenedores e Padrinhos';
+    if (item.target_mode === 'sponsors') return 'Padrinhos Ativos';
+    if (item.target_mode === 'all') return 'Todos os Inscritos';
+    if (item.target_mode === 'child') {
+      const child = patients.find((p) => p.id === item.child_id);
+      return child ? `Padrinhos de ${child.name}` : 'Padrinhos de Criança';
+    }
+    if (item.target_mode === 'user') {
+      const sup = supporters.find((s) => s.id === item.target_user_id);
+      return sup ? sup.name : 'Mantenedor Específico';
+    }
+    return item.target_mode;
   };
 
   return (
@@ -502,13 +694,50 @@ export function CommPushNotifications() {
             />
           </div>
 
+          {/* Agendamento */}
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+            <label className="flex items-center gap-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={isScheduled}
+                onChange={(e) => setIsScheduled(e.target.checked)}
+                className="w-4 h-4 text-[#F49853] rounded focus:ring-[#F49853] cursor-pointer"
+              />
+              <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Calendar size={14} className="text-[#F49853]" />
+                Programar envio para data e hora
+              </span>
+            </label>
+
+            {isScheduled && (
+              <div>
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">
+                  Data e Hora do Disparo *
+                </label>
+                <input
+                  type="datetime-local"
+                  required={isScheduled}
+                  value={scheduledFor}
+                  onChange={(e) => setScheduledFor(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-700 outline-none focus:border-[#F49853]"
+                />
+              </div>
+            )}
+          </div>
+
           <button
             type="submit"
-            disabled={sending || !title.trim() || !body.trim()}
+            disabled={sending || !title.trim() || !body.trim() || (isScheduled && !scheduledFor)}
             className="w-full py-3.5 rounded-xl bg-[#F49853] hover:bg-[#e58640] disabled:opacity-50 text-white font-black text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-orange-500/20 cursor-pointer"
           >
-            <Send size={16} />
-            {sending ? 'Enviando notificações...' : 'Enviar Notificação Push Agora'}
+            {isScheduled ? <Calendar size={16} /> : <Send size={16} />}
+            {sending
+              ? isScheduled
+                ? 'Agendando...'
+                : 'Enviando notificações...'
+              : isScheduled
+                ? 'Programar Notificação Push'
+                : 'Enviar Notificação Push Agora'}
           </button>
         </form>
 
@@ -587,6 +816,103 @@ export function CommPushNotifications() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Scheduled Notifications & History */}
+      <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex items-center gap-2">
+            <Clock size={18} className="text-[#F49853]" />
+            <h2 className="text-base font-black text-slate-900">Notificações Programadas & Histórico</h2>
+          </div>
+          <button
+            type="button"
+            onClick={handleProcessDue}
+            disabled={processingScheduled}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all cursor-pointer disabled:opacity-50 self-start"
+          >
+            <RefreshCw size={13} className={processingScheduled ? 'animate-spin' : ''} />
+            Processar Pendentes Agora
+          </button>
+        </div>
+
+        {loadingScheduled ? (
+          <p className="text-xs text-slate-400 py-6 text-center">Carregando agendamentos...</p>
+        ) : scheduledItems.length === 0 ? (
+          <p className="text-xs text-slate-400 py-6 text-center">
+            Nenhuma notificação programada ainda. Marque &quot;Programar envio para data e hora&quot; acima para agendar.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {scheduledItems.map((item) => {
+              const statusMap = {
+                pending: { label: 'Programada', cls: 'bg-amber-100 text-amber-800' },
+                sent: { label: `Enviada (${item.sent_count})`, cls: 'bg-emerald-100 text-emerald-800' },
+                cancelled: { label: 'Cancelada', cls: 'bg-slate-100 text-slate-500' },
+                failed: { label: 'Falhou', cls: 'bg-rose-100 text-rose-700' },
+              }[item.status];
+
+              return (
+                <div
+                  key={item.id}
+                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={cn('text-[10px] font-black uppercase px-2 py-0.5 rounded-full', statusMap.cls)}>
+                        {statusMap.label}
+                      </span>
+                      <span className="text-[11px] font-bold text-slate-500">
+                        {formatTargetLabel(item)}
+                      </span>
+                      <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                        <Calendar size={11} />
+                        {new Date(item.scheduled_for).toLocaleString('pt-BR')}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-slate-900 truncate">{item.title}</p>
+                    <p className="text-xs text-slate-500 line-clamp-1">{item.body}</p>
+                    {item.error_message && (
+                      <p className="text-[11px] text-rose-600">{item.error_message}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {item.status === 'pending' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleSendScheduledNow(item)}
+                          disabled={processingScheduled}
+                          title="Enviar agora"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold cursor-pointer"
+                        >
+                          <Play size={12} /> Enviar agora
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCancelScheduled(item.id)}
+                          title="Cancelar agendamento"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold cursor-pointer"
+                        >
+                          <XCircle size={12} /> Cancelar
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteScheduled(item.id)}
+                      title="Excluir registro"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

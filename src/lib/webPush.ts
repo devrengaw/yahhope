@@ -217,3 +217,14 @@ export async function getWebPushStats() {
     },
   });
 }
+
+export async function processScheduledPushNotifications() {
+  return supabase.functions.invoke<{ success: boolean; processed: number; sent: number; error?: string }>(
+    'send-web-push',
+    {
+      body: {
+        action: 'process_scheduled',
+      },
+    }
+  );
+}

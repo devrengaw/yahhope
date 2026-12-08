@@ -20,7 +20,7 @@ const corsHeaders = {
 type PushSegment = 'all' | 'supporters' | 'sponsors';
 
 interface SendPushRequest {
-  action?: 'send' | 'stats';
+  action?: 'send' | 'stats' | 'process_scheduled';
   title?: string;
   body?: string;
   url?: string;
@@ -76,6 +76,110 @@ async function resolveTargetUserIds(
 
   // 'all' or broadcast
   return null;
+}
+
+async function deliverWebPush(params: {
+  title: string;
+  body: string;
+  url?: string;
+  icon?: string;
+  image?: string;
+  tag?: string;
+  targetUserIds: string[] | null;
+}) {
+  const {
+    title,
+    body,
+    url = '/portal/dashboard',
+    icon = '/icon-192.png',
+    image,
+    tag = 'yah-hope-notification',
+    targetUserIds,
+  } = params;
+
+  let query = supabase
+    .from('push_subscriptions')
+    .select('id, endpoint, p256dh, auth, user_id');
+
+  if (targetUserIds !== null) {
+    if (targetUserIds.length === 0) {
+      return { total: 0, sent: 0, failed: 0, removed: 0 };
+    }
+    query = query.in('user_id', targetUserIds);
+  }
+
+  const { data: subscriptions, error: fetchError } = await query;
+  if (fetchError) {
+    throw new Error(`Erro ao buscar inscrições: ${fetchError.message}`);
+  }
+
+  if (!subscriptions || subscriptions.length === 0) {
+    return { total: 0, sent: 0, failed: 0, removed: 0 };
+  }
+
+  const pushPayload = JSON.stringify({
+    title,
+    body,
+    url,
+    icon,
+    badge: '/icon-192.png',
+    tag,
+    ...(image ? { image } : {}),
+  });
+
+  let sent = 0;
+  let failed = 0;
+  const expiredIds: string[] = [];
+
+  await Promise.all(
+    subscriptions.map(async (sub) => {
+      try {
+        await webpush.sendNotification(
+          {
+            endpoint: sub.endpoint,
+            keys: {
+              p256dh: sub.p256dh,
+              auth: sub.auth,
+            },
+          },
+          pushPayload
+        );
+        sent += 1;
+      } catch (err: unknown) {
+        failed += 1;
+        const statusCode = (err as { statusCode?: number })?.statusCode;
+        if (statusCode === 404 || statusCode === 410) {
+          expiredIds.push(sub.id);
+        } else {
+          console.warn('Falha ao enviar Web Push para endpoint:', sub.endpoint, err);
+        }
+      }
+    })
+  );
+
+  if (expiredIds.length > 0) {
+    await supabase.from('push_subscriptions').delete().in('id', expiredIds);
+  }
+
+  return {
+    total: subscriptions.length,
+    sent,
+    failed,
+    removed: expiredIds.length,
+  };
+}
+
+function ensureVapidConfigured(): string | null {
+  if (!vapidPublicKey || !vapidPrivateKey) {
+    return 'VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY não estão configuradas nas secrets do Supabase.';
+  }
+  try {
+    webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+    return null;
+  } catch (vapidErr: unknown) {
+    const vapidMsg = vapidErr instanceof Error ? vapidErr.message : String(vapidErr);
+    return `Chaves VAPID inválidas no Supabase Secrets: ${vapidMsg}`;
+  }
 }
 
 serve(async (req) => {
@@ -154,25 +258,95 @@ serve(async (req) => {
       );
     }
 
-    if (!vapidPublicKey || !vapidPrivateKey) {
+    // Process due scheduled notifications
+    if (payload.action === 'process_scheduled') {
+      if (!isServiceRole && !isStaff) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Acesso restrito à equipe.' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 403 }
+        );
+      }
+
+      const vapidErr = ensureVapidConfigured();
+      if (vapidErr) {
+        return new Response(
+          JSON.stringify({ success: false, error: vapidErr }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const { data: dueItems, error: dueErr } = await supabase
+        .from('scheduled_push_notifications')
+        .select('*')
+        .eq('status', 'pending')
+        .lte('scheduled_for', nowIso)
+        .order('scheduled_for', { ascending: true })
+        .limit(25);
+
+      if (dueErr) {
+        throw new Error(`Erro ao buscar notificações agendadas: ${dueErr.message}`);
+      }
+
+      let processed = 0;
+      let totalSent = 0;
+
+      for (const item of dueItems || []) {
+        try {
+          let targetUserIds: string[] | null = null;
+          if (item.target_mode === 'user' && item.target_user_id) {
+            targetUserIds = [item.target_user_id];
+          } else if (item.target_mode === 'child' && item.child_id) {
+            targetUserIds = await resolveTargetUserIds(undefined, item.child_id);
+          } else if (item.target_mode === 'sponsors' || item.target_mode === 'supporters') {
+            targetUserIds = await resolveTargetUserIds(item.target_mode);
+          }
+
+          const result = await deliverWebPush({
+            title: item.title,
+            body: item.body,
+            url: item.url || '/portal/dashboard',
+            image: item.image || undefined,
+            tag: `scheduled-${item.id}`,
+            targetUserIds,
+          });
+
+          await supabase
+            .from('scheduled_push_notifications')
+            .update({
+              status: 'sent',
+              sent_at: new Date().toISOString(),
+              sent_count: result.sent,
+              failed_count: result.failed,
+              error_message: null,
+            })
+            .eq('id', item.id);
+
+          processed += 1;
+          totalSent += result.sent;
+        } catch (itemErr: unknown) {
+          const errMsg = itemErr instanceof Error ? itemErr.message : String(itemErr);
+          await supabase
+            .from('scheduled_push_notifications')
+            .update({
+              status: 'failed',
+              error_message: errMsg,
+            })
+            .eq('id', item.id);
+        }
+      }
+
       return new Response(
-        JSON.stringify({
-          success: false,
-          error: 'VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY não estão configuradas nas secrets do Supabase.',
-        }),
+        JSON.stringify({ success: true, processed, sent: totalSent }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
       );
     }
 
-    try {
-      webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
-    } catch (vapidErr: unknown) {
-      const vapidMsg = vapidErr instanceof Error ? vapidErr.message : String(vapidErr);
+    // Immediate send
+    const vapidErr = ensureVapidConfigured();
+    if (vapidErr) {
       return new Response(
-        JSON.stringify({
-          success: false,
-          error: `Chaves VAPID inválidas no Supabase Secrets: ${vapidMsg}`,
-        }),
+        JSON.stringify({ success: false, error: vapidErr }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
       );
     }
@@ -209,88 +383,27 @@ serve(async (req) => {
       allowBroadcast = false;
     }
 
-    let query = supabase
-      .from('push_subscriptions')
-      .select('id, endpoint, p256dh, auth, user_id');
-
-    if (targetUserIds !== null) {
-      if (targetUserIds.length === 0) {
-        return new Response(
-          JSON.stringify({ success: true, sent: 0, failed: 0, removed: 0, total: 0 }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
-        );
-      }
-      query = query.in('user_id', targetUserIds);
-    } else if (!allowBroadcast) {
+    if (targetUserIds === null && !allowBroadcast) {
       return new Response(
         JSON.stringify({ success: false, error: 'Informe userIds, segment, childId ou broadcast: true.' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
       );
     }
 
-    const { data: subscriptions, error: fetchError } = await query;
-    if (fetchError) {
-      throw new Error(`Erro ao buscar inscrições: ${fetchError.message}`);
-    }
-
-    if (!subscriptions || subscriptions.length === 0) {
-      return new Response(
-        JSON.stringify({ success: true, sent: 0, failed: 0, removed: 0, total: 0 }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
-      );
-    }
-
-    const pushPayload = JSON.stringify({
+    const result = await deliverWebPush({
       title,
       body,
       url,
       icon,
-      badge: '/icon-192.png',
+      image,
       tag,
-      ...(image ? { image } : {}),
+      targetUserIds,
     });
-
-    let sent = 0;
-    let failed = 0;
-    const expiredIds: string[] = [];
-
-    await Promise.all(
-      subscriptions.map(async (sub) => {
-        try {
-          await webpush.sendNotification(
-            {
-              endpoint: sub.endpoint,
-              keys: {
-                p256dh: sub.p256dh,
-                auth: sub.auth,
-              },
-            },
-            pushPayload
-          );
-          sent += 1;
-        } catch (err: unknown) {
-          failed += 1;
-          const statusCode = (err as { statusCode?: number })?.statusCode;
-          if (statusCode === 404 || statusCode === 410) {
-            expiredIds.push(sub.id);
-          } else {
-            console.warn('Falha ao enviar Web Push para endpoint:', sub.endpoint, err);
-          }
-        }
-      })
-    );
-
-    if (expiredIds.length > 0) {
-      await supabase.from('push_subscriptions').delete().in('id', expiredIds);
-    }
 
     return new Response(
       JSON.stringify({
         success: true,
-        total: subscriptions.length,
-        sent,
-        failed,
-        removed: expiredIds.length,
+        ...result,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     );
