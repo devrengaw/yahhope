@@ -29,7 +29,19 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { tr, isEn } = useLanguage();
-  const { notifications, markAsRead, markAllAsRead, requestPermission, permission } = useNotification();
+  const {
+    notifications,
+    markAsRead,
+    markAllAsRead,
+    requestPermission,
+    disablePushNotifications,
+    permission,
+    isPushSubscribed,
+    requiresIosHomeScreen,
+    pushSupported,
+    isNativePush,
+    pushLoading,
+  } = useNotification();
 
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -233,23 +245,62 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
               </button>
             </div>
 
-            {/* Notification Permission Banner if not granted */}
-            {permission !== 'granted' && (
-              <div className="m-4 p-4 rounded-2xl bg-amber-50 border border-amber-200">
-                <p className="text-xs font-bold text-amber-900 mb-2">
+            {/* Notification Permission / Push Status Banner */}
+            {requiresIosHomeScreen ? (
+              <div className="m-4 p-4 rounded-2xl bg-sky-50 border border-sky-200">
+                <p className="text-xs font-bold text-sky-900 mb-1">
                   {tr(
-                    'Ative as notificações para receber novidades sobre suas crianças e a Casa Nutri!',
-                    'Enable notifications to receive updates about your children and Casa Nutri!'
+                    'Receba alertas no seu iPhone/iPad',
+                    'Receive alerts on your iPhone/iPad'
                   )}
                 </p>
+                <p className="text-[11px] text-sky-800 leading-relaxed">
+                  {tr(
+                    'Toque em Compartilhar e depois em "Adicionar à Tela de Início". Ao abrir o app pelo ícone salvo, você poderá ativar as notificações.',
+                    'Tap Share and then "Add to Home Screen". When you open the app from the saved icon, you can enable notifications.'
+                  )}
+                </p>
+              </div>
+            ) : (pushSupported || isNativePush) && (permission !== 'granted' || (!isNativePush && !isPushSubscribed)) ? (
+              <div className="m-4 p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                <p className="text-xs font-bold text-amber-900 mb-2">
+                  {permission === 'denied'
+                    ? tr(
+                        'As notificações estão bloqueadas nas configurações deste navegador/aparelho.',
+                        'Notifications are blocked in this browser/device settings.'
+                      )
+                    : tr(
+                        'Ative as notificações para receber novidades sobre suas crianças e a Casa Nutri!',
+                        'Enable notifications to receive updates about your children and Casa Nutri!'
+                      )}
+                </p>
+                {permission !== 'denied' && (
+                  <button
+                    onClick={() => requestPermission(user?.id)}
+                    disabled={pushLoading}
+                    className="w-full py-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-xs font-black rounded-xl transition-all shadow-xs cursor-pointer"
+                  >
+                    {pushLoading
+                      ? tr('Ativando...', 'Enabling...')
+                      : tr('Permitir Notificações Push', 'Allow Push Notifications')}
+                  </button>
+                )}
+              </div>
+            ) : !isNativePush && isPushSubscribed ? (
+              <div className="mx-4 mt-4 px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-emerald-800 text-xs font-bold">
+                  <CheckCircle size={15} className="text-emerald-600 shrink-0" />
+                  <span>{tr('Notificações push ativas neste aparelho', 'Push notifications active on this device')}</span>
+                </div>
                 <button
-                  onClick={() => requestPermission(user?.id)}
-                  className="w-full py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-black rounded-xl transition-all shadow-xs"
+                  onClick={disablePushNotifications}
+                  disabled={pushLoading}
+                  className="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 underline shrink-0 cursor-pointer"
                 >
-                  {tr('Permitir Notificações Push', 'Allow Push Notifications')}
+                  {tr('Desativar', 'Disable')}
                 </button>
               </div>
-            )}
+            ) : null}
 
             {/* Notification Items List */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3 divide-y divide-slate-100">

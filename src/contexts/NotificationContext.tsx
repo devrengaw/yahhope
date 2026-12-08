@@ -2,6 +2,13 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { pushNotificationService } from '../services/pushNotifications';
 import { isNative } from '../lib/capacitor';
+import {
+  getExistingWebPushSubscription,
+  getWebPushCapabilities,
+  saveWebPushSubscription,
+  subscribeToWebPush,
+  unsubscribeFromWebPush,
+} from '../lib/webPush';
 
 export interface Notification {
   id: string;
@@ -18,9 +25,14 @@ interface NotificationContextType {
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
   requestPermission: (userId?: string) => Promise<void>;
+  disablePushNotifications: () => Promise<void>;
   permission: NotificationPermission;
   isNativePush: boolean;
   pushToken: string | null;
+  pushSupported: boolean;
+  isPushSubscribed: boolean;
+  requiresIosHomeScreen: boolean;
+  pushLoading: boolean;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
@@ -29,6 +41,10 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [permission, setPermission] = useState<NotificationPermission>('default');
   const [pushToken, setPushToken] = useState<string | null>(pushNotificationService.getToken());
+  const [isPushSubscribed, setIsPushSubscribed] = useState(false);
+  const [pushLoading, setPushLoading] = useState(false);
+
+  const webPushCaps = getWebPushCapabilities();
 
   useEffect(() => {
     if ('Notification' in window) {
@@ -40,7 +56,25 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       pushNotificationService.init().then(() => {
         setPushToken(pushNotificationService.getToken());
       });
+    } else {
+      getExistingWebPushSubscription().then((sub) => {
+        const active = Boolean(sub) && window.Notification?.permission === 'granted';
+        setIsPushSubscribed(active);
+        if (sub && active) {
+          saveWebPushSubscription(sub);
+        }
+      });
     }
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!isNative && session?.user?.id && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+        getExistingWebPushSubscription().then((sub) => {
+          if (sub) {
+            saveWebPushSubscription(sub, session.user.id);
+          }
+        });
+      }
+    });
 
     // Handle in-app custom push event from Capacitor
     const handlePushEvent = (e: any) => {
@@ -86,6 +120,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       .subscribe();
 
     return () => {
+      authListener.subscription.unsubscribe();
       supabase.removeChannel(channel);
       window.removeEventListener('yah_push_received', handlePushEvent);
     };
@@ -120,12 +155,33 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       return;
     }
 
-    if (!('Notification' in window)) {
-      alert('Seu navegador não suporta notificações.');
-      return;
+    setPushLoading(true);
+    try {
+      const result = await subscribeToWebPush(userId);
+      setPermission(result.permission);
+      setIsPushSubscribed(result.subscribed);
+
+      if (result.reason === 'ios_install_required') {
+        alert('No iPhone/iPad, adicione o site à Tela de Início primeiro ("Compartilhar → Adicionar à Tela de Início") e abra o app por lá para ativar notificações.');
+      } else if (result.reason === 'unsupported') {
+        alert('Seu navegador não suporta notificações push.');
+      }
+    } finally {
+      setPushLoading(false);
     }
-    const result = await window.Notification.requestPermission();
-    setPermission(result);
+  };
+
+  const disablePushNotifications = async () => {
+    if (isNative) return;
+    setPushLoading(true);
+    try {
+      const removed = await unsubscribeFromWebPush();
+      if (removed) {
+        setIsPushSubscribed(false);
+      }
+    } finally {
+      setPushLoading(false);
+    }
   };
 
   const sendNotification = async (title: string, message: string, type: Notification['type'] = 'info') => {
@@ -176,9 +232,14 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       markAsRead, 
       markAllAsRead, 
       requestPermission, 
+      disablePushNotifications,
       permission,
       isNativePush: isNative,
-      pushToken
+      pushToken,
+      pushSupported: webPushCaps.isSupported,
+      isPushSubscribed,
+      requiresIosHomeScreen: webPushCaps.requiresIosHomeScreen,
+      pushLoading,
     }}>
       {children}
     </NotificationContext.Provider>

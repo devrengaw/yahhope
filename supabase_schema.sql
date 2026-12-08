@@ -213,6 +213,7 @@ CREATE TABLE clinical_events (
   prescriptions JSONB,
   professional_id UUID REFERENCES users(id),
   return_date DATE,
+  is_discharge BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 

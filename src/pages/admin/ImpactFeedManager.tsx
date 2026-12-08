@@ -20,13 +20,15 @@ import {
   Plus, 
   AlertCircle,
   Calendar,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Bell
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useImpact, ImpactFeedItem, ImpactFeedStatus, ImpactFeedType } from '../../contexts/ImpactContext';
 import { usePatients } from '../../contexts/PatientContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { optimizeImageFile } from '../../lib/imageUpload';
+import { sendWebPushNotification } from '../../lib/webPush';
 
 export function ImpactFeedManager() {
   const { feedItems, updateFeedItem, approveFeedItem, rejectFeedItem, deleteFeedItem, addFeedItem } = useImpact();
@@ -37,6 +39,7 @@ export function ImpactFeedManager() {
   const [searchTerm, setSearchTerm] = useState('');
   const [itemToDelete, setItemToDelete] = useState<string | null>(null);
   const [successFeedback, setSuccessFeedback] = useState<string | null>(null);
+  const [sendPushOnPublish, setSendPushOnPublish] = useState(true);
 
   // Edição rápida de texto
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -142,13 +145,59 @@ export function ImpactFeedManager() {
     }
   };
 
+  const notifySupportersByPush = async (params: {
+    title: string;
+    content: string;
+    childId?: string;
+    imgUrl?: string;
+  }) => {
+    try {
+      const cleanBody =
+        params.content.length > 140
+          ? `${params.content.slice(0, 137)}...`
+          : params.content;
+      const publicImage =
+        params.imgUrl && params.imgUrl.startsWith('http') ? params.imgUrl : undefined;
+
+      await sendWebPushNotification({
+        title: params.title,
+        body: cleanBody,
+        url: params.childId ? '/portal/sponsorship' : '/portal/dashboard',
+        image: publicImage,
+        tag: params.childId ? `impact-child-${params.childId}` : 'impact-feed',
+        childId: params.childId || undefined,
+        segment: params.childId ? undefined : 'supporters',
+      });
+    } catch (err) {
+      console.warn('Não foi possível disparar notificação push da atualização:', err);
+    }
+  };
+
   const handleApprove = async (id: string) => {
+    const item = feedItems.find(i => i.id === id);
     await approveFeedItem(id);
+    if (item) {
+      notifySupportersByPush({
+        title: item.title || 'Nova atualização de impacto',
+        content: item.content,
+        childId: item.child_id,
+        imgUrl: item.img_url,
+      });
+    }
     showFeedback('Atualização APROVADA e publicada no portal dos apoiadores!');
   };
 
   const handlePublishNow = async (id: string) => {
+    const item = feedItems.find(i => i.id === id);
     await approveFeedItem(id);
+    if (item) {
+      notifySupportersByPush({
+        title: item.title || 'Nova atualização de impacto',
+        content: item.content,
+        childId: item.child_id,
+        imgUrl: item.img_url,
+      });
+    }
     showFeedback('Atualização publicada imediatamente!');
   };
 
@@ -185,18 +234,32 @@ export function ImpactFeedManager() {
       ? 'scheduled' 
       : newStatus;
 
+    const finalTitle = newTitle.trim() || (childName ? `Atualização: ${childName}` : 'Comunicado da Direção');
+    const finalContent = newContent.trim();
+    const finalChildId = newChildId || undefined;
+    const finalImgUrl = newImageUrl || undefined;
+
     await addFeedItem({
-      title: newTitle.trim() || (childName ? `Atualização: ${childName}` : 'Comunicado da Direção'),
-      content: newContent.trim(),
+      title: finalTitle,
+      content: finalContent,
       type: childName ? 'child' : 'geral',
       source: 'Administração Geral',
       author: user?.name || 'Administrador',
-      child_id: newChildId || undefined,
+      child_id: finalChildId,
       child: childName,
-      img_url: newImageUrl || undefined,
+      img_url: finalImgUrl,
       status: finalStatus,
       scheduled_for: scheduledIso
     });
+
+    if (finalStatus === 'published' && sendPushOnPublish) {
+      notifySupportersByPush({
+        title: finalTitle,
+        content: finalContent,
+        childId: finalChildId,
+        imgUrl: finalImgUrl,
+      });
+    }
 
     setIsCreateModalOpen(false);
     setNewTitle('');
@@ -742,6 +805,23 @@ export function ImpactFeedManager() {
                       </button>
                     </div>
                   </div>
+                )}
+
+                {!newIsScheduled && newStatus === 'published' && (
+                  <label className="flex items-center gap-3 pt-2 border-t border-slate-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={sendPushOnPublish}
+                      onChange={(e) => setSendPushOnPublish(e.target.checked)}
+                      className="w-4 h-4 text-amber-500 rounded focus:ring-amber-500 cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <Bell size={14} className="text-amber-500" />
+                      {newChildId
+                        ? 'Enviar notificação push para os padrinhos desta criança'
+                        : 'Enviar notificação push para mantenedores e padrinhos'}
+                    </span>
+                  </label>
                 )}
               </div>
 

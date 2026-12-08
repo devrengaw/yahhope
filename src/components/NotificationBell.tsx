@@ -4,7 +4,18 @@ import { useNotification, Notification } from '../contexts/NotificationContext';
 import { cn } from '../lib/utils';
 
 export function NotificationBell({ isLight = false }: { isLight?: boolean }) {
-  const { notifications, markAsRead, markAllAsRead, requestPermission, permission } = useNotification();
+  const {
+    notifications,
+    markAsRead,
+    markAllAsRead,
+    requestPermission,
+    permission,
+    isPushSubscribed,
+    requiresIosHomeScreen,
+    pushSupported,
+    isNativePush,
+    pushLoading,
+  } = useNotification();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -106,20 +117,31 @@ export function NotificationBell({ isLight = false }: { isLight?: boolean }) {
             )}
           </div>
           
-          {permission !== 'granted' && (
+          {requiresIosHomeScreen ? (
+            <div className="p-3 bg-sky-50 border-t border-sky-100 flex items-start gap-3">
+              <Info size={16} className="text-sky-500 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs text-sky-900 font-semibold mb-0.5">Notificações no iPhone/iPad</p>
+                <p className="text-[11px] text-sky-700 leading-snug">
+                  Adicione este site à Tela de Início e abra pelo ícone salvo para ativar notificações.
+                </p>
+              </div>
+            </div>
+          ) : (pushSupported || isNativePush) && (permission !== 'granted' || (!isNativePush && !isPushSubscribed)) && permission !== 'denied' ? (
             <div className="p-3 bg-amber-50 border-t border-amber-100 flex items-start gap-3">
               <AlertCircle size={16} className="text-amber-500 shrink-0 mt-0.5" />
               <div>
-                <p className="text-xs text-amber-800 font-medium mb-1">Ative as notificações no navegador</p>
+                <p className="text-xs text-amber-800 font-medium mb-1">Ative as notificações neste aparelho</p>
                 <button 
-                  onClick={requestPermission}
-                  className="text-[10px] font-bold text-amber-600 hover:text-amber-700 uppercase tracking-widest"
+                  onClick={() => requestPermission()}
+                  disabled={pushLoading}
+                  className="text-[10px] font-bold text-amber-600 hover:text-amber-700 uppercase tracking-widest disabled:opacity-60"
                 >
-                  Ativar agora
+                  {pushLoading ? 'Ativando...' : 'Ativar agora'}
                 </button>
               </div>
             </div>
-          )}
+          ) : null}
         </div>
       )}
     </div>

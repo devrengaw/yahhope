@@ -8,7 +8,9 @@ import { sponsorshipService, ChildSponsorshipDetail, SupporterCommitmentSummary,
 import { ManageMonthlyPlanModal } from '../../../components/portal/ManageMonthlyPlanModal';
 import { InstallAppModal } from '../../../components/portal/InstallAppModal';
 import { getPwaInstallState, subscribePwaInstall } from '../../../lib/pwaInstall';
+import { useNotification } from '../../../contexts/NotificationContext';
 import { 
+  Bell,
   Heart, 
   Gift, 
   Activity, 
@@ -39,6 +41,29 @@ import { translateChildStatus, useTranslatedImpactItems, useTranslatedStrings } 
 export function MobileDonorHome() {
   const { tr, isEn } = useLanguage();
   const { user } = useAuth();
+  const {
+    requestPermission,
+    permission,
+    pushSupported,
+    isPushSubscribed,
+    isNativePush,
+    pushLoading,
+  } = useNotification();
+  const [pushBannerDismissed, setPushBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('yah_push_banner_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const handleDismissPushBanner = () => {
+    setPushBannerDismissed(true);
+    try {
+      localStorage.setItem('yah_push_banner_dismissed', '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
   const { getPublishedItems } = useImpact();
   const { 
     allDonations, 
@@ -483,6 +508,53 @@ export function MobileDonorHome() {
         <div className="absolute -right-16 -bottom-16 w-96 h-96 bg-gradient-to-br from-[#F49853]/20 to-orange-600/10 rounded-full blur-3xl pointer-events-none"></div>
         <div className="absolute top-0 right-1/3 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
       </div>
+
+      {/* Convite de 1 toque para ativar notificações push no app */}
+      {!pushBannerDismissed &&
+        !isNativePush &&
+        pushSupported &&
+        !isPushSubscribed &&
+        permission !== 'denied' && (
+          <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white rounded-[1.75rem] p-5 sm:p-6 shadow-md border border-slate-700/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-[#F49853]/20 border border-[#F49853]/40 flex items-center justify-center text-[#F49853] shrink-0">
+                <Bell size={20} />
+              </div>
+              <div>
+                <h4 className="text-sm sm:text-base font-heading font-black text-white">
+                  {tr('Ative as notificações no seu aparelho', 'Enable notifications on your device')}
+                </h4>
+                <p className="text-xs text-slate-300 font-gotham-light mt-0.5 leading-relaxed">
+                  {tr(
+                    'Receba alertas na hora quando houver novidades das crianças apadrinhadas e atualizações de impacto.',
+                    'Receive instant alerts whenever there are updates about your sponsored children and impact feed.'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+              <button
+                type="button"
+                onClick={() => requestPermission(user?.id)}
+                disabled={pushLoading}
+                className="flex-1 sm:flex-initial px-4 py-2.5 bg-[#F49853] hover:bg-[#e0853d] disabled:opacity-60 text-white font-gotham-bold text-xs uppercase tracking-wider rounded-xl shadow-xs transition-all cursor-pointer"
+              >
+                {pushLoading
+                  ? tr('Ativando...', 'Enabling...')
+                  : tr('Ativar Alertas', 'Enable Alerts')}
+              </button>
+              <button
+                type="button"
+                onClick={handleDismissPushBanner}
+                aria-label={tr('Dispensar aviso', 'Dismiss')}
+                className="p-2.5 bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white rounded-xl transition-all cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+        )}
 
       {/* Banner de Apoio Mensal Geral Ativo com Ações de Alteração e Cancelamento */}
       {monthlyCommitments?.generalMonthlySupport?.active && (

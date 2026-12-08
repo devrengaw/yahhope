@@ -70,6 +70,7 @@ import { CommEmailTemplates } from './pages/communication/CommEmailTemplates';
 import { CommEmailCampaigns } from './pages/communication/CommEmailCampaigns';
 import { CommCosts } from './pages/communication/CommCosts';
 import { CommNewsletter } from './pages/communication/CommNewsletter';
+import { CommPushNotifications } from './pages/communication/CommPushNotifications';
 import { NutritionSupporterUpdates } from './pages/nutrition/SupporterUpdates';
 import { ImpactFeedManager } from './pages/admin/ImpactFeedManager';
 import { SupporterMessages } from './pages/admin/SupporterMessages';
@@ -416,6 +417,7 @@ export default function App() {
                                                 <Route path="/chat" element={<CommChat />} />
                                                 <Route path="/blog" element={<CommBlogAdmin />} />
                                                 <Route path="/campaigns" element={<CommEmailCampaigns />} />
+                                                <Route path="/push-notifications" element={<CommPushNotifications />} />
                                                  <Route path="/email-templates" element={<CommEmailTemplates />} />
                                                  <Route path="/newsletter" element={<CommNewsletter />} />
                                                  <Route path="/costs" element={<CommCosts />} />

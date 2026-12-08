@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, ClipboardList, Settings, Package, Menu, X, Stethoscope, Briefcase, DollarSign, Calendar, LogOut, ArrowLeft, Home, Heart, ShoppingBag, BarChart3, Globe, MessageSquare, Newspaper, TrendingUp, Gift, Target, Mail, Activity, Plus, Sparkles, Megaphone, Send, PanelLeftClose, PanelLeftOpen, Inbox, Flame, GraduationCap, Award, UserCheck, BookOpen, FileBarChart, Handshake } from 'lucide-react';
+import { LayoutDashboard, Users, ClipboardList, Settings, Package, Menu, X, Stethoscope, Briefcase, DollarSign, Calendar, LogOut, ArrowLeft, Home, Heart, ShoppingBag, BarChart3, Globe, MessageSquare, Newspaper, TrendingUp, Gift, Target, Mail, Activity, Plus, Sparkles, Megaphone, Send, PanelLeftClose, PanelLeftOpen, Inbox, Flame, GraduationCap, Award, UserCheck, BookOpen, FileBarChart, Handshake, Bell } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
 import { getUserAuthorizedModules, hasUniversityPermission, UniversityPermissionKey } from '../lib/universityPermissions';
@@ -54,6 +54,7 @@ const communicationNavItems = [
   { name: 'Chat', path: '/communication/chat', icon: MessageSquare },
   { name: 'Blog', path: '/communication/blog', icon: Newspaper },
   { name: 'Disparo de E-mails', path: '/communication/campaigns', icon: Send },
+  { name: 'Notificações Push', path: '/communication/push-notifications', icon: Bell },
   { name: 'Templates de E-mail', path: '/communication/email-templates', icon: Mail },
   { name: 'Inscritos na Newsletter', path: '/communication/newsletter', icon: Inbox },
   { name: 'Custos Fixos & Variados', path: '/communication/costs', icon: DollarSign },
@@ -323,6 +324,7 @@ export function Layout({ children, module }: { children: React.ReactNode, module
       '/workspace/inbox': 'Entrada',
       '/communication': 'Início',
       '/communication/campaigns': 'Disparos',
+      '/communication/push-notifications': 'Push App',
       '/communication/email-templates': 'Templates',
       '/communication/newsletter': 'Newsletter',
       '/communication/costs': 'Custos',

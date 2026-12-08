@@ -358,7 +358,7 @@ export const sponsorshipService = {
       // 2. Busca apadrinhamentos, doações (para checar inatividade > 2 meses) e altas clínicas
       const [spRes, dischargeRes, donationsRes] = await Promise.all([
         supabase.from('sponsorships').select('*'),
-        supabase.from('clinical_events').select('child_id, is_discharge, nutritional_status, notes').or('is_discharge.eq.true,nutritional_status.eq.Alta,nutritional_status.eq.Encerrado'),
+        supabase.from('clinical_events').select('child_id, nutritional_status, notes').or('nutritional_status.eq.Alta,nutritional_status.eq.Encerrado'),
         supabase.from('donations').select('donor_email, paid_at, created_at, status')
       ]);
 
