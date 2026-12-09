@@ -230,8 +230,12 @@ export function Finance() {
   const [editingCategory, setEditingCategory] = useState<TransactionCategory | null>(null);
   const [projectStatementTarget, setProjectStatementTarget] = useState<{ moduleKey: string; name: string } | null>(null);
 
-  // Controles de filtro da aba de Entradas & Extrato
-  const [filterType, setFilterType] = useState<'income' | 'all' | 'expense'>('income');
+  // Menus rápidos do cabeçalho
+  const [isNewActionMenuOpen, setIsNewActionMenuOpen] = useState(false);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+
+  // Controles de filtro da aba de Extrato & Régua
+  const [filterType, setFilterType] = useState<'income' | 'all' | 'expense'>('all');
   const [filterOrigin, setFilterOrigin] = useState<'all' | 'padrinhos' | 'mantenedores' | 'doacoes' | 'repasses' | 'expenses'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -452,6 +456,28 @@ export function Finance() {
     }, 0);
     const periodGatewayFeesTotal = Number(Math.max(0, periodGrossIncomeTotal - periodIncomeTotal).toFixed(2));
 
+    // Breakdown por Gateway no período (Stripe Bruto/Líquido/Taxas, InfinitePay e Direto/PIX)
+    let stripeGrossTotal = 0;
+    let stripeNetTotal = 0;
+    let stripeFeeTotal = 0;
+    let stripeCount = 0;
+    let infiniteTotal = 0;
+    let directPixTotal = 0;
+
+    periodExternalIncomes.forEach(t => {
+      const gw = resolveTransactionGatewayAmounts(t, gatewayFeeConfig);
+      if (gw.gatewayName === 'Stripe') {
+        stripeGrossTotal += gw.grossAmount;
+        stripeNetTotal += gw.netAmount;
+        stripeFeeTotal += gw.feeAmount;
+        stripeCount += 1;
+      } else if (gw.gatewayName === 'InfinitePay') {
+        infiniteTotal += t.amount;
+      } else {
+        directPixTotal += t.amount;
+      }
+    });
+
     const historicalIncomeTotal = allCompletedExternalIncomes.reduce((acc, t) => acc + t.amount, 0);
     const currentMonthIncomeTotal = allCompletedExternalIncomes
       .filter(t => matchesCurrentMonth(t.date))
@@ -552,6 +578,12 @@ export function Finance() {
       periodPendingIncomeCount,
       periodGrossIncomeTotal,
       periodGatewayFeesTotal,
+      stripeGrossTotal,
+      stripeNetTotal,
+      stripeFeeTotal,
+      stripeCount,
+      infiniteTotal,
+      directPixTotal,
       historicalIncomeTotal,
       currentMonthIncomeTotal,
       padrinhosIncome,
@@ -1252,15 +1284,15 @@ export function Finance() {
     setIsQuickRulerConfigOpen(false);
   };
 
-  const handleExportCurrentViewCSV = () => {
-    if (activeTab === 'supporters_quotas') {
+  const handleExportCurrentViewCSV = (exportMode?: 'all' | 'income' | 'expense' | 'repasses') => {
+    if (!exportMode && activeTab === 'supporters_quotas') {
       const btn = document.querySelector('button[title="Baixar planilha de apoiadores"]') as HTMLButtonElement;
       if (btn) {
         btn.click();
         return;
       }
     }
-    if (activeTab === 'expenses') {
+    if (!exportMode && activeTab === 'expenses') {
       const btn = document.querySelector('button[title="Baixar planilha de despesas"]') as HTMLButtonElement;
       if (btn) {
         btn.click();
@@ -1268,16 +1300,26 @@ export function Finance() {
       }
     }
 
+    const periodTxs = transactions
+      .filter(t => {
+        if (selectedMonth === 'all') return true;
+        const { key } = parseDateParts(t.date);
+        return key === selectedMonth;
+      })
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
     const sourceTransactions =
-      activeTab === 'incomes_ruler'
+      exportMode === 'income'
+        ? periodTxs.filter(t => t.type === 'income' && !isInternalRepasse(t))
+        : exportMode === 'expense'
+        ? periodTxs.filter(t => t.type === 'expense')
+        : exportMode === 'repasses'
+        ? periodTxs.filter(t => isInternalRepasse(t))
+        : exportMode === 'all'
+        ? periodTxs
+        : activeTab === 'incomes_ruler'
         ? filteredTransactions
-        : transactions
-            .filter(t => {
-              if (selectedMonth === 'all') return true;
-              const { key } = parseDateParts(t.date);
-              return key === selectedMonth;
-            })
-            .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        : periodTxs;
 
     const headers = ['Data', 'Tipo', 'Classificação', 'Descrição', 'Conta / Origem', 'Setor / Módulo', 'Status', 'Valor (R$)', 'Moeda Original'];
     const rows = sourceTransactions.map(t => {
@@ -1386,41 +1428,147 @@ export function Finance() {
             </select>
           </div>
 
-          {/* Botão: + Nova Entrada */}
-          <button
-            type="button"
-            onClick={() => {
-              setTxModalDefaultType('income');
-              setIsTxModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-bold text-xs shadow-md shadow-emerald-600/20 transition-all active:scale-95 cursor-pointer"
-          >
-            <Plus size={16} />
-            Nova Entrada
-          </button>
+          {/* Menu Primário: + Novo Lançamento */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setIsNewActionMenuOpen(prev => !prev);
+                setIsExportMenuOpen(false);
+              }}
+              className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer"
+            >
+              <Plus size={16} className="text-emerald-400" />
+              <span>Novo Lançamento</span>
+              <ChevronDown size={14} className="text-slate-400" />
+            </button>
 
-          {/* Botão: Repassar a Projeto */}
-          <button
-            type="button"
-            onClick={() => openQuickRepasse('nutrition')}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
-          >
-            <Send size={14} className="text-emerald-400" />
-            Repassar a Projeto
-          </button>
+            {isNewActionMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setIsNewActionMenuOpen(false)}
+                />
+                <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5 z-40 animate-in fade-in zoom-in-95 duration-150">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsNewActionMenuOpen(false);
+                      setEditingTransaction(null);
+                      setTxModalDefaultType('income');
+                      setTxDefaultModule('global');
+                      setIsTxModalOpen(true);
+                    }}
+                    className="w-full flex items-start gap-3 p-3 rounded-xl hover:bg-emerald-50 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="p-2 bg-emerald-100 text-emerald-700 rounded-xl shrink-0">
+                      <ArrowDownRight size={16} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-black text-slate-900">Entrada / Doação Externa</p>
+                      <p className="text-[11px] text-slate-500">PIX, Stripe, InfinitePay ou receita direta</p>
+                    </div>
+                  </button>
 
-          {/* Botão: + Novo Custo */}
-          <button
-            type="button"
-            onClick={() => {
-              setExpenseModalType('fixed');
-              setIsExpenseModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl font-bold text-xs shadow-md shadow-rose-600/20 transition-all active:scale-95 cursor-pointer"
-          >
-            <Plus size={16} />
-            Novo Custo
-          </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsNewActionMenuOpen(false);
+                      openQuickRepasse('nutrition');
+                    }}
+                    className="w-full flex items-start gap-3 p-3 rounded-xl hover:bg-indigo-50 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="p-2 bg-indigo-100 text-indigo-700 rounded-xl shrink-0">
+                      <Send size={16} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-black text-slate-900">Repasse para Projeto</p>
+                      <p className="text-[11px] text-slate-500">Transferência do Caixa Central (atual ou retroativo)</p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsNewActionMenuOpen(false);
+                      setExpenseModalType('fixed');
+                      setExpenseDefaultModule('global');
+                      setIsExpenseModalOpen(true);
+                    }}
+                    className="w-full flex items-start gap-3 p-3 rounded-xl hover:bg-rose-50 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="p-2 bg-rose-100 text-rose-700 rounded-xl shrink-0">
+                      <ArrowUpRight size={16} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-black text-slate-900">Despesa / Custo</p>
+                      <p className="text-[11px] text-slate-500">Custo fixo mensal ou gasto variável</p>
+                    </div>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Menu Explícito: Exportar CSV */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setIsExportMenuOpen(prev => !prev);
+                setIsNewActionMenuOpen(false);
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-2xl font-bold text-xs transition-all cursor-pointer"
+              title="Escolha exatamente o que exportar em CSV"
+            >
+              <Download size={15} />
+              <span>Exportar</span>
+              <ChevronDown size={13} className="text-slate-400" />
+            </button>
+
+            {isExportMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setIsExportMenuOpen(false)}
+                />
+                <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5 z-40 animate-in fade-in zoom-in-95 duration-150">
+                  <button
+                    type="button"
+                    onClick={() => { setIsExportMenuOpen(false); handleExportCurrentViewCSV('all'); }}
+                    className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer flex items-center justify-between"
+                  >
+                    <span>📋 Extrato Completo</span>
+                    <span className="text-[10px] text-slate-400">Entradas + Saídas</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsExportMenuOpen(false); handleExportCurrentViewCSV('income'); }}
+                    className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-emerald-50 text-xs font-bold text-emerald-800 cursor-pointer flex items-center justify-between"
+                  >
+                    <span>📥 Apenas Entradas</span>
+                    <span className="text-[10px] text-emerald-600">Receitas</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsExportMenuOpen(false); handleExportCurrentViewCSV('expense'); }}
+                    className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-rose-50 text-xs font-bold text-rose-800 cursor-pointer flex items-center justify-between"
+                  >
+                    <span>📤 Apenas Saídas</span>
+                    <span className="text-[10px] text-rose-600">Despesas</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsExportMenuOpen(false); handleExportCurrentViewCSV('repasses'); }}
+                    className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-indigo-50 text-xs font-bold text-indigo-800 cursor-pointer flex items-center justify-between"
+                  >
+                    <span>🔁 Repasses a Projetos</span>
+                    <span className="text-[10px] text-indigo-600">Internos</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
 
           {/* Botão: Categorias */}
           <button
@@ -1436,17 +1584,6 @@ export function Finance() {
           >
             <Tag size={15} />
             <span className="hidden sm:inline">Categorias</span>
-          </button>
-
-          {/* Botão: Exportar CSV */}
-          <button
-            type="button"
-            onClick={handleExportCurrentViewCSV}
-            className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-2xl font-bold text-xs transition-all cursor-pointer"
-            title="Exportar relatório em CSV"
-          >
-            <Download size={15} />
-            <span className="hidden sm:inline">Exportar</span>
           </button>
         </div>
       </div>
@@ -1662,7 +1799,7 @@ export function Finance() {
               )}
             >
               <Send size={16} className={activeTab === 'overview' ? "text-emerald-600" : "text-slate-400"} />
-              <span>1. Visão Geral & Repasses aos Projetos</span>
+              <span>Visão Geral & Repasses</span>
             </button>
 
             <button
@@ -1676,7 +1813,7 @@ export function Finance() {
               )}
             >
               <Target size={16} className={activeTab === 'incomes_ruler' ? "text-emerald-600" : "text-slate-400"} />
-              <span>2. Entradas & Régua de Campanhas</span>
+              <span>Extrato & Régua</span>
               {rulerSummary.pendingSiteDonations.length > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">
                   {rulerSummary.pendingSiteDonations.length}
@@ -1695,7 +1832,7 @@ export function Finance() {
               )}
             >
               <Repeat size={16} className={activeTab === 'expenses' ? "text-rose-600" : "text-slate-400"} />
-              <span>3. Custos & Despesas</span>
+              <span>Custos & Despesas</span>
             </button>
 
             <button
@@ -1709,7 +1846,7 @@ export function Finance() {
               )}
             >
               <Heart size={16} className={activeTab === 'supporters_quotas' ? "text-rose-500 fill-rose-500" : "text-slate-400"} />
-              <span>4. Padrinhos, Mantenedores & Cotas</span>
+              <span>Padrinhos & Mantenedores</span>
             </button>
 
             <button
@@ -2122,18 +2259,33 @@ export function Finance() {
                               )}
                             </td>
                             <td className="px-4 py-3 text-center">
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  if (await confirm('Deseja excluir este registro de repasse?')) {
-                                    handleDeleteTransaction(r.id);
-                                  }
-                                }}
-                                className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
-                                title="Excluir repasse"
-                              >
-                                <Trash2 size={14} />
-                              </button>
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingTransaction(r);
+                                    setTxModalDefaultType('income');
+                                    setTxDefaultModule(r.module || 'nutrition');
+                                    setIsTxModalOpen(true);
+                                  }}
+                                  className="p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors cursor-pointer"
+                                  title="Editar data, valor ou descrição do repasse"
+                                >
+                                  <Edit2 size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (await confirm('Deseja excluir este registro de repasse?')) {
+                                      handleDeleteTransaction(r.id);
+                                    }
+                                  }}
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                                  title="Excluir repasse"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -2607,6 +2759,54 @@ export function Finance() {
               )}
             </div>
 
+            {/* RESUMO POR GATEWAY / MEIO DE ENTRADA (CONCILIAÇÃO RÁPIDA) */}
+            <div className="px-6 sm:px-8 py-4 bg-white border-b border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="flex items-center justify-between p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200/70">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700 block">
+                    Stripe ({flowStats.stripeCount} lançamentos)
+                  </span>
+                  <span className="text-base font-black text-indigo-950">
+                    Bruto: R$ {flowStats.stripeGrossTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="text-[11px] font-bold text-indigo-700 block">
+                    Líquido: R$ {flowStats.stripeNetTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • Taxas: -R$ {flowStats.stripeFeeTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <CreditCard size={20} className="text-indigo-500 shrink-0" />
+              </div>
+
+              <div className="flex items-center justify-between p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/70">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 block">
+                    PIX / Transferência Direta
+                  </span>
+                  <span className="text-base font-black text-emerald-950">
+                    R$ {flowStats.directPixTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="text-[11px] font-medium text-emerald-700 block">
+                    Sem taxa de gateway
+                  </span>
+                </div>
+                <ArrowDownRight size={20} className="text-emerald-600 shrink-0" />
+              </div>
+
+              <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
+                    InfinitePay
+                  </span>
+                  <span className="text-base font-black text-slate-900">
+                    R$ {flowStats.infiniteTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-500 block">
+                    Período: {selectedPeriodLabel}
+                  </span>
+                </div>
+                <Wallet size={20} className="text-slate-400 shrink-0" />
+              </div>
+            </div>
+
             {/* BARRA DE FILTROS DE ENTRADAS & EXTRATO */}
             <div className="p-6 sm:p-8 bg-slate-50/40 space-y-4">
               <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
@@ -2621,19 +2821,9 @@ export function Finance() {
                   />
                 </div>
 
-                {/* Alternador: Apenas Entradas vs Extrato Completo (Entradas + Saídas) */}
+                {/* Alternador: Extrato Completo | Apenas Entradas | Apenas Saídas */}
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex bg-white p-1 rounded-2xl border border-slate-200 shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => { setFilterType('income'); setFilterOrigin('all'); }}
-                      className={cn(
-                        "px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer",
-                        filterType === 'income' ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
-                      )}
-                    >
-                      📥 Apenas Entradas
-                    </button>
                     <button
                       type="button"
                       onClick={() => { setFilterType('all'); setFilterOrigin('all'); }}
@@ -2642,7 +2832,27 @@ export function Finance() {
                         filterType === 'all' ? "bg-slate-900 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
                       )}
                     >
-                      📋 Extrato Completo (Entradas + Saídas)
+                      📋 Tudo (Entradas + Saídas)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setFilterType('income'); setFilterOrigin('all'); }}
+                      className={cn(
+                        "px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer",
+                        filterType === 'income' ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                      )}
+                    >
+                      📥 Entradas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setFilterType('expense'); setFilterOrigin('all'); }}
+                      className={cn(
+                        "px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer",
+                        filterType === 'expense' ? "bg-rose-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                      )}
+                    >
+                      📤 Saídas
                     </button>
                   </div>
                 </div>
