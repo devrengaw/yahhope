@@ -338,10 +338,18 @@ export function Finance() {
         if (shouldRunMaintenance) {
           const { cleanList: cleanTxs, duplicateIds } = deduplicateFinanceTransactions(nonSpamTxs);
           if (duplicateIds.length > 0) {
-            const { error: dedupeErr } = await supabase
-              .from('finance_transactions')
-              .delete()
-              .in('id', duplicateIds);
+            let dedupeErr: any = null;
+            for (let i = 0; i < duplicateIds.length; i += 20) {
+              const chunk = duplicateIds.slice(i, i + 20);
+              const { error } = await supabase
+                .from('finance_transactions')
+                .delete()
+                .in('id', chunk);
+              if (error) {
+                dedupeErr = error;
+                break;
+              }
+            }
             if (!dedupeErr) {
               activeTxs = cleanTxs;
             }
