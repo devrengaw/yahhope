@@ -334,13 +334,22 @@ export function Finance() {
             }
             return t;
           });
-        const { cleanList: cleanTxs, duplicateIds } = deduplicateFinanceTransactions(nonSpamTxs);
-        if (shouldRunMaintenance && duplicateIds.length > 0) {
-          supabase.from('finance_transactions').delete().in('id', duplicateIds).then(() => {}, () => {});
+        let activeTxs = nonSpamTxs;
+        if (shouldRunMaintenance) {
+          const { cleanList: cleanTxs, duplicateIds } = deduplicateFinanceTransactions(nonSpamTxs);
+          if (duplicateIds.length > 0) {
+            const { error: dedupeErr } = await supabase
+              .from('finance_transactions')
+              .delete()
+              .in('id', duplicateIds);
+            if (!dedupeErr) {
+              activeTxs = cleanTxs;
+            }
+          }
         }
         const updatedTxs = shouldRunMaintenance
-          ? await ensureCurrentMonthRecurringTransactions(cleanTxs)
-          : cleanTxs;
+          ? await ensureCurrentMonthRecurringTransactions(activeTxs)
+          : activeTxs;
 
         // Aplica o cálculo do Valor Líquido Repassado (descontando taxas Stripe) apenas em exibição/cálculo
         // (sem mutar o banco dentro do fetchData, evitando loop de Realtime e duplicação na régua)
