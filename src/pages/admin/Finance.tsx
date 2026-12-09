@@ -2869,7 +2869,12 @@ export function Finance() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => deleteDonation(pd.id)}
+                            onClick={async () => {
+                              const res = await deleteDonation(pd.id);
+                              if (res && !res.success && res.error) {
+                                alert(res.error);
+                              }
+                            }}
                             className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
                             title="Remover registro pendente"
                           >

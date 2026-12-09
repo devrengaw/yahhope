@@ -992,9 +992,6 @@ export function FundraisingProvider({ children }: { children: React.ReactNode })
           console.warn('Aviso ao deletar lançamento financeiro:', ftErr);
         }
       } else {
-        // Desvincula eventuais apadrinhamentos que referenciem esta doação por FK antes de deletar
-        await supabase.from('sponsorships').update({ donation_id: null }).eq('donation_id', id);
-
         const { data: deletedRows, error } = await supabase
           .from('donations')
           .delete()
@@ -1009,15 +1006,19 @@ export function FundraisingProvider({ children }: { children: React.ReactNode })
             .maybeSingle();
 
           if (stillExists) {
-            // Se DELETE for bloqueado por RLS/FK na tabela donations, marca como 'failed' para cancelar a pendência definitivamente
-            const { error: cancelErr } = await supabase
+            // Se DELETE for bloqueado por RLS na tabela donations, tenta marcar como 'failed' para cancelar a pendência
+            const { data: canceledRows, error: cancelErr } = await supabase
               .from('donations')
               .update({ status: 'failed' })
-              .eq('id', id);
+              .eq('id', id)
+              .select('id');
 
-            if (cancelErr) {
-              console.error('Erro ao excluir/cancelar doação no Supabase:', error || cancelErr);
-              return { success: false, error: (error || cancelErr).message };
+            if (cancelErr || !canceledRows || canceledRows.length === 0) {
+              console.error('Exclusão/cancelamento bloqueado por RLS em donations:', error || cancelErr);
+              return {
+                success: false,
+                error: 'A tabela donations no Supabase está bloqueando exclusão/atualização por RLS. Execute o SQL fix_donations_admin_rls.sql no Supabase.'
+              };
             }
           }
         }
