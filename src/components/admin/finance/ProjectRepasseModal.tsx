@@ -95,6 +95,7 @@ export function ProjectRepasseModal({
   const [isLoadingRate, setIsLoadingRate] = useState(false);
 
   const [date, setDate] = useState(getTodayLocalDate());
+  const [competenceMonth, setCompetenceMonth] = useState<string>(getLocalMonthKey());
   const [account, setAccount] = useState('Conta Principal');
   const [description, setDescription] = useState('');
   const [isDescriptionEdited, setIsDescriptionEdited] = useState(false);
@@ -102,12 +103,7 @@ export function ProjectRepasseModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const currentMonthKey = getLocalMonthKey();
-  const activeMonthKey = useMemo(() => {
-    if (date && /^\d{4}-\d{2}/.test(date)) {
-      return date.slice(0, 7);
-    }
-    return selectedMonth && selectedMonth !== 'all' ? selectedMonth : currentMonthKey;
-  }, [date, selectedMonth, currentMonthKey]);
+  const activeMonthKey = competenceMonth || currentMonthKey;
 
   const isRetroactive = activeMonthKey < currentMonthKey;
 
@@ -257,6 +253,7 @@ export function ProjectRepasseModal({
           : getTodayLocalDate();
 
       setSelectedModule(mod);
+      setCompetenceMonth(initialMonth);
       setDate(initialDate);
       setDescription(buildDefaultDescription(mod, initialMonth));
       setIsDescriptionEdited(false);
@@ -288,6 +285,7 @@ export function ProjectRepasseModal({
   };
 
   const handleCompetenceMonthChange = (newMonthKey: string) => {
+    setCompetenceMonth(newMonthKey);
     const newDate =
       newMonthKey < currentMonthKey
         ? buildSafeMonthDate(newMonthKey, 31)
@@ -299,9 +297,18 @@ export function ProjectRepasseModal({
   };
 
   const handleDateChange = (newDate: string) => {
+    if (isRetroactive && newDate && /^\d{4}-\d{2}/.test(newDate) && newDate.slice(0, 7) !== competenceMonth) {
+      // Mantém a data dentro do mês de competência retroativo escolhido
+      setDate(buildSafeMonthDate(competenceMonth, 31));
+      return;
+    }
     setDate(newDate);
-    if (newDate && /^\d{4}-\d{2}/.test(newDate) && !isDescriptionEdited) {
-      setDescription(buildDefaultDescription(selectedModule, newDate.slice(0, 7)));
+    if (!isRetroactive && newDate && /^\d{4}-\d{2}/.test(newDate)) {
+      const mKey = newDate.slice(0, 7);
+      setCompetenceMonth(mKey);
+      if (!isDescriptionEdited) {
+        setDescription(buildDefaultDescription(selectedModule, mKey));
+      }
     }
   };
 
@@ -777,7 +784,7 @@ export function ProjectRepasseModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-black uppercase tracking-wider text-slate-500 mb-2">
-                Data da Transferência
+                {isRetroactive ? 'Data Contábil no Mês' : 'Data da Transferência'}
               </label>
               <div className="relative">
                 <Calendar size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -785,10 +792,17 @@ export function ProjectRepasseModal({
                   type="date"
                   required
                   value={date}
+                  min={isRetroactive ? `${competenceMonth}-01` : undefined}
+                  max={isRetroactive ? buildSafeMonthDate(competenceMonth, 31) : undefined}
                   onChange={e => handleDateChange(e.target.value)}
                   className="w-full pl-10 pr-3 py-3 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-500"
                 />
               </div>
+              {isRetroactive && (
+                <p className="text-[10px] text-amber-700 font-semibold mt-1">
+                  Fixada em {formatMonthLabel(competenceMonth)} para entrar no mês correto.
+                </p>
+              )}
             </div>
 
             <div>
