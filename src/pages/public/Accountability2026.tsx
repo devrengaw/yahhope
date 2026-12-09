@@ -387,7 +387,13 @@ export function Accountability2026() {
       </header>
 
       {/* HERO DE BOAS-VINDAS (CARTÃO DE AGRADECIMENTO & QR CODE) */}
-      <section className="relative bg-gradient-to-b from-slate-900 via-slate-900 to-slate-800 text-white py-12 sm:py-16 overflow-hidden">
+      <section className="relative bg-slate-900 text-white py-14 sm:py-20 overflow-hidden">
+        <img
+          src="/prestacao_2026_hero.jpg"
+          alt={tr('Comunidade atendida pela YAH Hope', 'Community served by YAH Hope')}
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-45"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/75 via-slate-900/65 to-slate-900/90 pointer-events-none" />
         <div className="absolute -top-24 -right-24 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-[#F49853]/10 rounded-full blur-3xl pointer-events-none" />
 
