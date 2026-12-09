@@ -992,9 +992,34 @@ export function FundraisingProvider({ children }: { children: React.ReactNode })
           console.warn('Aviso ao deletar lançamento financeiro:', ftErr);
         }
       } else {
-        const { error } = await supabase.from('donations').delete().eq('id', id);
-        if (error) {
-          console.warn('Aviso ao deletar doação no Supabase:', error);
+        // Desvincula eventuais apadrinhamentos que referenciem esta doação por FK antes de deletar
+        await supabase.from('sponsorships').update({ donation_id: null }).eq('donation_id', id);
+
+        const { data: deletedRows, error } = await supabase
+          .from('donations')
+          .delete()
+          .eq('id', id)
+          .select('id');
+
+        if (error || !deletedRows || deletedRows.length === 0) {
+          const { data: stillExists } = await supabase
+            .from('donations')
+            .select('id')
+            .eq('id', id)
+            .maybeSingle();
+
+          if (stillExists) {
+            // Se DELETE for bloqueado por RLS/FK na tabela donations, marca como 'failed' para cancelar a pendência definitivamente
+            const { error: cancelErr } = await supabase
+              .from('donations')
+              .update({ status: 'failed' })
+              .eq('id', id);
+
+            if (cancelErr) {
+              console.error('Erro ao excluir/cancelar doação no Supabase:', error || cancelErr);
+              return { success: false, error: (error || cancelErr).message };
+            }
+          }
         }
       }
 

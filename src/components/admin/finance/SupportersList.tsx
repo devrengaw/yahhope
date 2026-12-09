@@ -432,27 +432,26 @@ export function SupportersList() {
         const effectiveMonthlyAmount = hasPixSponsorship ? totalSpAmt : Math.max(maxSpAmt, totalSpAmt);
 
         const hasExplicitSponsorship =
-          uniqueSponsorships.some(sp => Boolean(sp.child_id)) ||
-          userDonations.some(d => d.is_sponsorship || (d.campaign_title && d.campaign_title.toLowerCase().includes('apadrinh')));
+          monthlySponsorships.some(sp => Boolean(sp.child_id)) ||
+          paidDonations.some(d => d.is_sponsorship || (d.campaign_title && d.campaign_title.toLowerCase().includes('apadrinh')));
 
         const isExplicitMaintainer =
           isKnownMantenedor || (user?.role === 'MANTENEDOR' && !hasExplicitSponsorship && !isKnownPadrinho);
 
-        // Histórico: já foi ou era candidato a Padrinho ou Mantenedor
+        // Histórico: já foi ou era candidato a Padrinho ou Mantenedor (somente com pagamento confirmado ou vínculo ativo)
         const wasEverPadrinho = !isExplicitMaintainer && (
           isKnownPadrinho ||
-          user?.role === 'SPONSOR' ||
-          user?.role === 'PADRINHO' ||
+          ((user?.role === 'SPONSOR' || user?.role === 'PADRINHO') && paidDonations.length > 0) ||
           effectiveMonthlyAmount >= 90 ||
-          uniqueSponsorships.some(sp => sp.child_id || Number(sp.monthly_amount || 0) >= 90) ||
+          monthlySponsorships.some(sp => sp.child_id || Number(sp.monthly_amount || 0) >= 90) ||
           hasExplicitSponsorship
         );
 
         const wasEverMaintainer = !wasEverPadrinho && (
           isKnownMantenedor ||
-          user?.role === 'MANTENEDOR' ||
-          uniqueSponsorships.some(sp => sp.stripe_subscription_id || Number(sp.monthly_amount || 0) > 0) ||
-          userDonations.some(d => d.stripe_subscription_id || d.recurrence === 'monthly')
+          (user?.role === 'MANTENEDOR' && paidDonations.length > 0) ||
+          monthlySponsorships.some(sp => sp.stripe_subscription_id || Number(sp.monthly_amount || 0) > 0) ||
+          paidDonations.some(d => d.stripe_subscription_id || d.recurrence === 'monthly')
         );
 
         const hasInactiveSponsorshipOnly =
@@ -820,7 +819,16 @@ export function SupportersList() {
     setSyncFeedback(null);
     try {
       const waitingSupporters = supporters
-        .filter(s => s.role === 'Padrinho' && !s.sponsoredChildId && (!s.sponsoredChildren || s.sponsoredChildren.length === 0))
+        .filter(s =>
+          s.role === 'Padrinho' &&
+          s.status === 'active' &&
+          (s.donationsCount > 0 || (s.sponsorships || []).some((sp: any) => {
+            const st = String(sp.status || '').toLowerCase().trim();
+            return st === 'active' || st === 'paid' || st === 'ativo' || st === 'confirmed';
+          })) &&
+          !s.sponsoredChildId &&
+          (!s.sponsoredChildren || s.sponsoredChildren.length === 0)
+        )
         .map(s => {
           const activeUnassigned = (s.sponsorships || []).find((sp: any) => {
             const st = String(sp.status || 'active').toLowerCase().trim();

@@ -985,6 +985,20 @@ export const sponsorshipService = {
       let linkedCount = 0;
       for (const pending of queue) {
         const cleanEmail = (pending.email || '').toLowerCase().trim();
+
+        // Garante que apenas padrinhos com pagamento efetivamente confirmado ('paid') ou vínculo ativo recebam criança
+        if (!pending.sponsorshipId && cleanEmail) {
+          const { data: paidCheck } = await supabase
+            .from('donations')
+            .select('id')
+            .ilike('donor_email', cleanEmail)
+            .eq('status', 'paid')
+            .limit(1);
+          if (!paidCheck || paidCheck.length === 0) {
+            continue;
+          }
+        }
+
         // Escolhe a criança com menor número de padrinhos que ainda não atingiu o teto e ainda não é apadrinhada por este e-mail
         openChildren.sort((a, b) => a.sponsorsCount - b.sponsorsCount || a.name.localeCompare(b.name));
         const target = openChildren.find(
