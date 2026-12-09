@@ -493,6 +493,7 @@ export function FundraisingProvider({ children }: { children: React.ReactNode })
               matchingExisting.campaign_id = rulerMeta.campaignId;
             }
           } else {
+            const ftDescLower = (ft.description || '').toLowerCase();
             formattedDonations.push({
               id: `ft_${ft.id}`,
               campaign_id: rulerMeta.campaignId || undefined, // Direciona para a campanha escolhida ou fase ativa da régua
