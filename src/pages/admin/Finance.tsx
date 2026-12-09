@@ -1268,17 +1268,34 @@ export function Finance() {
       }
     }
 
+    const sourceTransactions =
+      activeTab === 'incomes_ruler'
+        ? filteredTransactions
+        : transactions
+            .filter(t => {
+              if (selectedMonth === 'all') return true;
+              const { key } = parseDateParts(t.date);
+              return key === selectedMonth;
+            })
+            .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
     const headers = ['Data', 'Tipo', 'Classificação', 'Descrição', 'Conta / Origem', 'Setor / Módulo', 'Status', 'Valor (R$)', 'Moeda Original'];
-    const rows = filteredTransactions.map(t => {
+    const rows = sourceTransactions.map(t => {
       const orig = classifyTransactionOrigin(t);
       const origLabel =
         orig === 'padrinhos' ? 'Padrinho' :
         orig === 'mantenedores' ? 'Mantenedor Mensal' :
         orig === 'doacoes' ? 'Doação Geral' :
         orig === 'repasses' ? 'Repasse Projeto' : 'Despesa';
+      const tipoLabel =
+        orig === 'repasses'
+          ? 'Repasse Interno'
+          : t.type === 'income'
+          ? 'Entrada'
+          : 'Saída';
       return [
         t.date || '',
-        t.type === 'income' ? 'Entrada' : 'Saída',
+        tipoLabel,
         origLabel,
         `"${(t.description || '').replace(/"/g, '""')}"`,
         `"${(t.account || '').replace(/"/g, '""')}"`,
@@ -1289,14 +1306,16 @@ export function Finance() {
       ];
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvString = '\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\n');
+    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `extrato_financeiro_yahhope_${selectedMonth}_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const openQuickRepasse = (moduleKey: string, suggestedAmt?: number, targetMonth?: string) => {
