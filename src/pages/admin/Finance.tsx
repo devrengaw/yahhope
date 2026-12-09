@@ -35,7 +35,8 @@ import {
   ChevronDown,
   ChevronUp,
   AlertCircle,
-  QrCode
+  QrCode,
+  History
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { TransactionModal } from '../../components/admin/finance/TransactionModal';
@@ -225,6 +226,7 @@ export function Finance() {
   const [isRepasseModalOpen, setIsRepasseModalOpen] = useState(false);
   const [repasseDefaultModule, setRepasseDefaultModule] = useState<string>('nutrition');
   const [repasseDefaultAmount, setRepasseDefaultAmount] = useState<number | undefined>(undefined);
+  const [repasseDefaultMonth, setRepasseDefaultMonth] = useState<string | undefined>(undefined);
   const [editingCategory, setEditingCategory] = useState<TransactionCategory | null>(null);
   const [projectStatementTarget, setProjectStatementTarget] = useState<{ moduleKey: string; name: string } | null>(null);
 
@@ -699,6 +701,75 @@ export function Finance() {
       totalRemainingToRepass
     };
   }, [transactions, projects, selectedMonth]);
+
+  // Meses anteriores com gastos de projetos sem cobertura completa de repasse (para repasses retroativos)
+  const retroactivePendingItems = useMemo(() => {
+    const pastMonths = availableMonths.filter(m => m.key < currentMonthKey);
+    if (pastMonths.length === 0) return [];
+
+    const allRepasses = transactions.filter(t => isInternalRepasse(t));
+    const allOwnIncomes = transactions.filter(t => isProjectOwnIncomeTransaction(t) && t.status === 'completed');
+    const allExpenses = transactions.filter(t => t.type === 'expense');
+
+    const items: Array<{
+      monthKey: string;
+      monthLabel: string;
+      moduleKey: string;
+      projectName: string;
+      expenses: number;
+      repassed: number;
+      missing: number;
+    }> = [];
+
+    pastMonths.forEach(m => {
+      projectCardsData.cards.forEach(proj => {
+        const modLower = proj.moduleKey.toLowerCase();
+        const nameLower = proj.name.toLowerCase();
+
+        const repassed = allRepasses
+          .filter(r => {
+            const rm = (r.module || '').toLowerCase();
+            const rd = (r.description || '').toLowerCase();
+            const matchesMod = rm === modLower || rd.includes(nameLower);
+            return matchesMod && parseDateParts(r.date).key === m.key;
+          })
+          .reduce((acc, r) => acc + r.amount, 0);
+
+        const ownIncome = allOwnIncomes
+          .filter(t => (t.module || '').toLowerCase() === modLower && parseDateParts(t.date).key === m.key)
+          .reduce((acc, t) => acc + t.amount, 0);
+
+        const modExpenses = allExpenses.filter(t => {
+          const tm = (t.module || '').toLowerCase();
+          const td = (t.description || '').toLowerCase();
+          return tm === modLower || (modLower !== 'nutrition' && modLower !== 'communication' && td.includes(nameLower));
+        });
+
+        const fixedCost = calculateMonthlyFixedTotal(modExpenses, m.key);
+        const variableCost = modExpenses
+          .filter(t => t.expense_type !== 'fixed' && parseDateParts(t.date).key === m.key)
+          .reduce((acc, t) => acc + t.amount, 0);
+        const totalExpenses = fixedCost + variableCost;
+
+        if (totalExpenses > 0) {
+          const missing = Number((totalExpenses - (repassed + ownIncome)).toFixed(2));
+          if (missing > 0.01) {
+            items.push({
+              monthKey: m.key,
+              monthLabel: m.label,
+              moduleKey: proj.moduleKey,
+              projectName: proj.name,
+              expenses: totalExpenses,
+              repassed: repassed + ownIncome,
+              missing
+            });
+          }
+        }
+      });
+    });
+
+    return items;
+  }, [availableMonths, currentMonthKey, transactions, projectCardsData.cards]);
 
   // ============================================================================
   // ESTATÍSTICAS DA RÉGUA DE CAMPANHAS CONECTADA AO FINANCEIRO
@@ -1228,9 +1299,10 @@ export function Finance() {
     document.body.removeChild(link);
   };
 
-  const openQuickRepasse = (moduleKey: string, suggestedAmt?: number) => {
+  const openQuickRepasse = (moduleKey: string, suggestedAmt?: number, targetMonth?: string) => {
     setRepasseDefaultModule(moduleKey);
     setRepasseDefaultAmount(suggestedAmt && suggestedAmt > 0 ? suggestedAmt : undefined);
+    setRepasseDefaultMonth(targetMonth !== undefined ? targetMonth : (selectedMonth !== 'all' ? selectedMonth : undefined));
     setIsRepasseModalOpen(true);
   };
 
@@ -1675,8 +1747,80 @@ export function Finance() {
                   <Send size={16} />
                   + Novo Repasse a Projeto
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const prevDate = new Date(currentYear, currentMonth - 1, 1);
+                    const prevKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+                    const firstPending = retroactivePendingItems[0];
+                    openQuickRepasse(
+                      firstPending ? firstPending.moduleKey : 'nutrition',
+                      firstPending ? firstPending.missing : undefined,
+                      firstPending ? firstPending.monthKey : prevKey
+                    );
+                  }}
+                  className="px-4 py-4 bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/30 font-black text-xs sm:text-sm rounded-2xl flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
+                  title="Registrar repasse de meses anteriores"
+                >
+                  <History size={16} />
+                  Repasse Retroativo
+                </button>
               </div>
             </div>
+
+            {/* Alerta de Repasses Retroativos Pendentes (Meses Anteriores) */}
+            {retroactivePendingItems.length > 0 && (
+              <div className="bg-amber-50/80 border border-amber-200 rounded-3xl p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 bg-amber-100 text-amber-700 rounded-xl">
+                      <History size={18} />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-black text-amber-950">
+                        Repasses Retroativos Pendentes ({retroactivePendingItems.length})
+                      </h4>
+                      <p className="text-xs text-amber-800/80 font-medium">
+                        Meses anteriores com gastos registrados nos projetos que ainda não tiveram repasse correspondente.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {retroactivePendingItems.map(item => (
+                    <div
+                      key={`${item.monthKey}-${item.moduleKey}`}
+                      className="bg-white rounded-2xl p-4 border border-amber-200/80 shadow-2xs flex flex-col justify-between gap-3"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">
+                            {item.monthLabel}
+                          </span>
+                          <span className="text-xs font-black text-amber-700">
+                            Falta R$ {item.missing.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                        <p className="text-sm font-black text-slate-900 mt-1.5">{item.projectName}</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Gastos: R$ {item.expenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • Coberto: R$ {item.repassed.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openQuickRepasse(item.moduleKey, item.missing, item.monthKey)}
+                        className="w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                      >
+                        <History size={13} />
+                        Registrar Retroativo ({item.monthLabel})
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Grid de Cards dos Projetos (Casa Nutri, Comunicação e Demais Projetos) */}
             <div>
@@ -3004,10 +3148,11 @@ export function Finance() {
 
       <ProjectRepasseModal
         isOpen={isRepasseModalOpen}
-        onClose={() => setIsRepasseModalOpen(false)}
+        onClose={() => { setIsRepasseModalOpen(false); setRepasseDefaultMonth(undefined); }}
         onSave={handleSaveRepasse}
         defaultModule={repasseDefaultModule}
         defaultAmount={repasseDefaultAmount}
+        defaultMonth={repasseDefaultMonth}
         categories={categories}
         projects={projects}
         transactions={transactions}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Send, DollarSign, Calendar, Wallet, Layers, FileText, CheckCircle2, Building2, RefreshCw, ArrowRightLeft, Sparkles, TrendingUp } from 'lucide-react';
+import { X, Send, DollarSign, Calendar, Wallet, Layers, FileText, CheckCircle2, Building2, RefreshCw, ArrowRightLeft, Sparkles, TrendingUp, History } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { Transaction, TransactionCategory } from '../../../pages/admin/Finance';
 import { Project } from '../../../lib/mockData';
@@ -7,10 +7,39 @@ import { getMznToBrlRate, ExchangeRateResult } from '../../../services/currencyS
 import {
   INTERNAL_REPASSE_TAG,
   isInternalRepasseTransaction,
+  isProjectOwnIncomeTransaction,
   calculateMonthlyFixedTotal,
-  getLocalMonthKey
+  getLocalMonthKey,
+  buildSafeMonthDate
 } from '../../../services/financeTransactionService';
 import { getLocalPaymentAccounts } from '../../../services/paymentAccountService';
+
+const MONTH_NAMES_PT = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+];
+
+const SHORT_MONTH_NAMES_PT = [
+  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'
+];
+
+function formatMonthLabel(monthKey: string): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m || m < 1 || m > 12) return monthKey;
+  return `${MONTH_NAMES_PT[m - 1]} de ${y}`;
+}
+
+function formatShortMonthLabel(monthKey: string): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m || m < 1 || m > 12) return monthKey;
+  return `${SHORT_MONTH_NAMES_PT[m - 1]}/${y}`;
+}
+
+function getTodayLocalDate(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
 
 export interface RepassePayload {
   projectName: string;
@@ -32,6 +61,7 @@ interface ProjectRepasseModalProps {
   onSave: (repasse: RepassePayload) => Promise<void> | void;
   defaultModule?: 'nutrition' | 'communication' | 'global' | string;
   defaultAmount?: number;
+  defaultMonth?: string;
   categories?: TransactionCategory[];
   projects?: Project[];
   transactions?: Transaction[];
@@ -46,6 +76,7 @@ export function ProjectRepasseModal({
   onSave,
   defaultModule = 'nutrition',
   defaultAmount,
+  defaultMonth,
   categories = [],
   projects = [],
   transactions = [],
@@ -63,11 +94,22 @@ export function ProjectRepasseModal({
   const [rateInfo, setRateInfo] = useState<ExchangeRateResult | null>(null);
   const [isLoadingRate, setIsLoadingRate] = useState(false);
 
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(getTodayLocalDate());
   const [account, setAccount] = useState('Conta Principal');
   const [description, setDescription] = useState('');
+  const [isDescriptionEdited, setIsDescriptionEdited] = useState(false);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const currentMonthKey = getLocalMonthKey();
+  const activeMonthKey = useMemo(() => {
+    if (date && /^\d{4}-\d{2}/.test(date)) {
+      return date.slice(0, 7);
+    }
+    return selectedMonth && selectedMonth !== 'all' ? selectedMonth : currentMonthKey;
+  }, [date, selectedMonth, currentMonthKey]);
+
+  const isRetroactive = activeMonthKey < currentMonthKey;
 
   const getModuleDisplayName = (mod: string) => {
     if (mod === 'nutrition') return 'Casa Nutri';
@@ -77,55 +119,110 @@ export function ProjectRepasseModal({
     return mod;
   };
 
-  // Cálculo automático de cobertura e sugestão inteligente para o projeto selecionado no mês
-  const moduleSummary = useMemo(() => {
-    const curMonthKey = selectedMonth && selectedMonth !== 'all' ? selectedMonth : getLocalMonthKey();
-    const modNameLower = getModuleDisplayName(selectedModule).toLowerCase();
+  const buildDefaultDescription = (mod: string, monthKey: string) => {
+    const name = getModuleDisplayName(mod);
+    if (monthKey < currentMonthKey) {
+      return `Repasse Retroativo (${formatShortMonthLabel(monthKey)}) - ${name}`;
+    }
+    return `Repasse Orçamentário - ${name}`;
+  };
 
-    // Repasses internos enviados a este módulo no mês de referência
+  const computeSummaryForMonth = (mod: string, monthKey: string) => {
+    const modNameLower = getModuleDisplayName(mod).toLowerCase();
+    const modLower = mod.toLowerCase();
+
     const repassedMonth = transactions
       .filter(t => {
         if (!isInternalRepasseTransaction(t)) return false;
         const tMod = (t.module || '').toLowerCase();
         const tDesc = (t.description || '').toLowerCase();
-        const matchesMod = tMod === selectedModule.toLowerCase() || tDesc.includes(modNameLower);
-        return matchesMod && (t.date || '').startsWith(curMonthKey);
+        const matchesMod = tMod === modLower || tDesc.includes(modNameLower);
+        return matchesMod && (t.date || '').startsWith(monthKey);
       })
       .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
-    // Custos fixos (escopados ao mês, sem multiplicar por N meses) + variáveis do mês deste módulo
+    const ownIncomeMonth = transactions
+      .filter(t => isProjectOwnIncomeTransaction(t) && t.status === 'completed' && (t.module || '').toLowerCase() === modLower && (t.date || '').startsWith(monthKey))
+      .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+
     const moduleExpenses = transactions.filter(t => {
       if (t.type !== 'expense') return false;
       const tMod = (t.module || '').toLowerCase();
-      return tMod === selectedModule.toLowerCase();
+      return tMod === modLower;
     });
 
-    const fixedMonthlyCost = calculateMonthlyFixedTotal(moduleExpenses, curMonthKey);
+    const fixedMonthlyCost = calculateMonthlyFixedTotal(moduleExpenses, monthKey);
 
     const variableMonthCost = moduleExpenses
-      .filter(t => t.expense_type !== 'fixed' && (t.date || '').startsWith(curMonthKey))
+      .filter(t => t.expense_type !== 'fixed' && (t.date || '').startsWith(monthKey))
       .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
     const matchedProj = projects.find(p => {
       const n = (p.name || '').toLowerCase();
-      if (selectedModule === 'nutrition') return n.includes('nutri');
-      if (selectedModule === 'communication') return n.includes('comunica') || p.module === 'communication';
-      return p.id === selectedModule || n === modNameLower;
+      if (mod === 'nutrition') return n.includes('nutri');
+      if (mod === 'communication') return n.includes('comunica') || p.module === 'communication';
+      return p.id === mod || n === modNameLower;
     });
 
     const projectBudget = Number(matchedProj?.budget || 0);
     const calculatedMonthExpenses = fixedMonthlyCost + variableMonthCost;
     const targetMonthlyNeed = Math.max(calculatedMonthExpenses, projectBudget);
-    const remainingToCover = Math.max(0, Number((targetMonthlyNeed - repassedMonth).toFixed(2)));
+    const totalCovered = repassedMonth + ownIncomeMonth;
+    const remainingToCover = Math.max(0, Number((targetMonthlyNeed - totalCovered).toFixed(2)));
+    const uncoveredExpensesOnly = Math.max(0, Number((calculatedMonthExpenses - totalCovered).toFixed(2)));
 
     return {
       targetMonthlyNeed,
       calculatedMonthExpenses,
       projectBudget,
       repassedMonth,
-      remainingToCover
+      ownIncomeMonth,
+      remainingToCover,
+      uncoveredExpensesOnly
     };
-  }, [selectedModule, transactions, projects, selectedMonth]);
+  };
+
+  // Cálculo automático de cobertura e sugestão inteligente para o projeto selecionado no mês ativo (atual ou retroativo)
+  const moduleSummary = useMemo(
+    () => computeSummaryForMonth(selectedModule, activeMonthKey),
+    [selectedModule, transactions, projects, activeMonthKey]
+  );
+
+  // Opções de meses de competência (mês atual + últimos 12 meses + meses com lançamentos anteriores)
+  const competenceMonthOptions = useMemo(() => {
+    const keys = new Set<string>();
+    keys.add(currentMonthKey);
+    const [curY, curM] = currentMonthKey.split('-').map(Number);
+    if (curY && curM) {
+      for (let i = 1; i <= 12; i++) {
+        const d = new Date(curY, curM - 1 - i, 1);
+        keys.add(getLocalMonthKey(d));
+      }
+    }
+    transactions.forEach(t => {
+      if (t.date && /^\d{4}-\d{2}/.test(t.date)) {
+        keys.add(t.date.slice(0, 7));
+      }
+    });
+    if (activeMonthKey) {
+      keys.add(activeMonthKey);
+    }
+
+    return Array.from(keys)
+      .filter(k => k <= currentMonthKey)
+      .sort((a, b) => b.localeCompare(a))
+      .map(key => {
+        const sum = computeSummaryForMonth(selectedModule, key);
+        return {
+          key,
+          label: formatMonthLabel(key),
+          isCurrent: key === currentMonthKey,
+          remainingToCover: sum.remainingToCover,
+          uncoveredExpensesOnly: sum.uncoveredExpensesOnly,
+          repassedMonth: sum.repassedMonth
+        };
+      });
+  }, [currentMonthKey, transactions, selectedModule, activeMonthKey, projects]);
 
   const applySuggestedBrlAmount = (brlVal: number) => {
     if (brlVal <= 0) return;
@@ -146,10 +243,23 @@ export function ProjectRepasseModal({
   useEffect(() => {
     if (isOpen) {
       const mod = defaultModule || 'nutrition';
+      const initialMonth =
+        defaultMonth && defaultMonth !== 'all'
+          ? defaultMonth
+          : selectedMonth && selectedMonth !== 'all'
+          ? selectedMonth
+          : currentMonthKey;
+      const initialDate =
+        initialMonth < currentMonthKey
+          ? buildSafeMonthDate(initialMonth, 31)
+          : initialMonth > currentMonthKey
+          ? buildSafeMonthDate(initialMonth, 1)
+          : getTodayLocalDate();
+
       setSelectedModule(mod);
-      const name = getModuleDisplayName(mod);
-      setDescription(`Repasse Orçamentário - ${name}`);
-      setDate(new Date().toISOString().split('T')[0]);
+      setDate(initialDate);
+      setDescription(buildDefaultDescription(mod, initialMonth));
+      setIsDescriptionEdited(false);
       setAmount(defaultAmount && defaultAmount > 0 ? defaultAmount.toFixed(2) : '');
       setAmountSecondary('');
       setIsCustomConversion(false);
@@ -166,14 +276,33 @@ export function ProjectRepasseModal({
         .catch(() => {})
         .finally(() => setIsLoadingRate(false));
     }
-  }, [isOpen, defaultModule, defaultAmount]);
+  }, [isOpen, defaultModule, defaultAmount, defaultMonth, selectedMonth]);
 
   if (!isOpen) return null;
 
   const handleModuleChange = (newMod: string) => {
     setSelectedModule(newMod);
-    const name = getModuleDisplayName(newMod);
-    setDescription(`Repasse Orçamentário - ${name}`);
+    if (!isDescriptionEdited) {
+      setDescription(buildDefaultDescription(newMod, activeMonthKey));
+    }
+  };
+
+  const handleCompetenceMonthChange = (newMonthKey: string) => {
+    const newDate =
+      newMonthKey < currentMonthKey
+        ? buildSafeMonthDate(newMonthKey, 31)
+        : getTodayLocalDate();
+    setDate(newDate);
+    if (!isDescriptionEdited) {
+      setDescription(buildDefaultDescription(selectedModule, newMonthKey));
+    }
+  };
+
+  const handleDateChange = (newDate: string) => {
+    setDate(newDate);
+    if (newDate && /^\d{4}-\d{2}/.test(newDate) && !isDescriptionEdited) {
+      setDescription(buildDefaultDescription(selectedModule, newDate.slice(0, 7)));
+    }
   };
 
   const handleRefreshRate = async () => {
@@ -394,12 +523,66 @@ export function ProjectRepasseModal({
             )}
           </div>
 
+          {/* Seletor de Competência (Mês Atual ou Retroativo) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
+                Mês de Competência (Atual ou Retroativo)
+              </label>
+              {isRetroactive && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black uppercase tracking-wider">
+                  <History size={11} />
+                  Repasse Retroativo
+                </span>
+              )}
+            </div>
+            <div className="relative">
+              <History size={16} className={cn("absolute left-3.5 top-1/2 -translate-y-1/2", isRetroactive ? "text-amber-600" : "text-slate-400")} />
+              <select
+                value={activeMonthKey}
+                onChange={e => handleCompetenceMonthChange(e.target.value)}
+                className={cn(
+                  "w-full pl-10 pr-3 py-2.5 rounded-xl text-xs font-bold border focus:outline-none transition-colors",
+                  isRetroactive
+                    ? "bg-amber-50/70 border-amber-300 text-amber-950 focus:border-amber-500"
+                    : "bg-slate-50 border-slate-200 text-slate-800 focus:border-emerald-500"
+                )}
+              >
+                {competenceMonthOptions.map(opt => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.isCurrent ? `📅 Mês Atual: ${opt.label}` : `⏪ ${opt.label}`}
+                    {opt.uncoveredExpensesOnly > 0
+                      ? ` — Falta R$ ${opt.uncoveredExpensesOnly.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                      : opt.remainingToCover > 0
+                      ? ` — Orçamento aberto: R$ ${opt.remainingToCover.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                      : opt.repassedMonth > 0
+                      ? ' — ✓ Coberto'
+                      : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {isRetroactive && (
+              <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-2">
+                Registrando repasse retroativo para <strong>{formatMonthLabel(activeMonthKey)}</strong>. O valor será somado ao histórico desse mês e descontado do Caixa Central disponível.
+              </p>
+            )}
+          </div>
+
           {/* Card de Diagnóstico Mensal & Sugestão Inteligente de Repasse */}
-          <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
-                <Sparkles size={13} className="text-emerald-600" />
-                Resumo do Mês: {getModuleDisplayName(selectedModule)}
+          <div className={cn(
+            "p-4 rounded-2xl border space-y-3",
+            isRetroactive
+              ? "bg-amber-50/50 border-amber-200/80"
+              : "bg-emerald-50/70 border-emerald-200/80"
+          )}>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className={cn(
+                "text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5",
+                isRetroactive ? "text-amber-900" : "text-emerald-900"
+              )}>
+                <Sparkles size={13} className={isRetroactive ? "text-amber-600" : "text-emerald-600"} />
+                {formatShortMonthLabel(activeMonthKey)}: {getModuleDisplayName(selectedModule)}
               </span>
               {availableCentralCash !== undefined && (
                 <span className="text-[10px] font-bold bg-white/90 text-slate-700 px-2.5 py-0.5 rounded-full border border-emerald-200">
@@ -602,7 +785,7 @@ export function ProjectRepasseModal({
                   type="date"
                   required
                   value={date}
-                  onChange={e => setDate(e.target.value)}
+                  onChange={e => handleDateChange(e.target.value)}
                   className="w-full pl-10 pr-3 py-3 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-500"
                 />
               </div>
@@ -642,7 +825,10 @@ export function ProjectRepasseModal({
               type="text"
               required
               value={description}
-              onChange={e => setDescription(e.target.value)}
+              onChange={e => {
+                setDescription(e.target.value);
+                setIsDescriptionEdited(true);
+              }}
               placeholder="Ex: Repasse Orçamentário Mensal"
               className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-500"
             />
