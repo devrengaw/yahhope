@@ -1059,12 +1059,43 @@ export function Finance() {
   };
 
   const handleDeleteTransaction = async (id: string) => {
+    if (id.startsWith('local_')) {
+      setTransactions(prev => prev.filter(t => t.id !== id));
+      return;
+    }
+
     try {
-      await supabase.from('finance_transactions').delete().eq('id', id);
+      const { data, error } = await supabase
+        .from('finance_transactions')
+        .delete()
+        .eq('id', id)
+        .select('id');
+
+      if (error) {
+        console.error('Erro ao excluir lançamento no Supabase:', error);
+        alert('Não foi possível excluir o lançamento no banco de dados: ' + (error.message || 'verifique suas permissões.'));
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        const { data: stillExists } = await supabase
+          .from('finance_transactions')
+          .select('id')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (stillExists) {
+          console.error('Exclusão bloqueada por permissão/RLS em finance_transactions para id:', id);
+          alert('Não foi possível excluir este lançamento no banco de dados (0 linhas removidas — verifique as permissões/RLS da tabela finance_transactions).');
+          return;
+        }
+      }
+
       setTransactions(prev => prev.filter(t => t.id !== id));
       await refreshFundraising();
-    } catch {
-      setTransactions(prev => prev.filter(t => t.id !== id));
+    } catch (e: any) {
+      console.error('Erro inesperado ao excluir lançamento:', e);
+      alert('Não foi possível excluir o lançamento: ' + (e?.message || 'tente novamente.'));
     }
   };
 
