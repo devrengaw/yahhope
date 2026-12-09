@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { 
   DollarSign, 
@@ -298,10 +298,21 @@ export function Finance() {
     return 'doacoes';
   };
 
-  const fetchData = async (customFeeCfg?: GatewayFeeConfig) => {
+  const isFetchingRef = useRef(false);
+  const hasRunMaintenanceRef = useRef(false);
+  const realtimeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const fetchData = async (customFeeCfg?: GatewayFeeConfig, isRealtimeTrigger = false) => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
     const activeFeeCfg = customFeeCfg || gatewayFeeConfig;
     try {
-      purgeSpamFinanceTransactions();
+      const shouldRunMaintenance = !isRealtimeTrigger && !hasRunMaintenanceRef.current;
+      if (shouldRunMaintenance) {
+        hasRunMaintenanceRef.current = true;
+        await purgeSpamFinanceTransactions();
+      }
+
       const [txRes, syncedCategories, projRes] = await Promise.all([
         supabase.from('finance_transactions').select('*').order('date', { ascending: false }),
         fetchAndSyncCategories(),
@@ -324,10 +335,12 @@ export function Finance() {
             return t;
           });
         const { cleanList: cleanTxs, duplicateIds } = deduplicateFinanceTransactions(nonSpamTxs);
-        if (duplicateIds.length > 0) {
+        if (shouldRunMaintenance && duplicateIds.length > 0) {
           supabase.from('finance_transactions').delete().in('id', duplicateIds).then(() => {}, () => {});
         }
-        const updatedTxs = await ensureCurrentMonthRecurringTransactions(cleanTxs);
+        const updatedTxs = shouldRunMaintenance
+          ? await ensureCurrentMonthRecurringTransactions(cleanTxs)
+          : cleanTxs;
 
         // Aplica o cálculo do Valor Líquido Repassado (descontando taxas Stripe) apenas em exibição/cálculo
         // (sem mutar o banco dentro do fetchData, evitando loop de Realtime e duplicação na régua)
@@ -360,18 +373,32 @@ export function Finance() {
       }
     } catch (e) {
       console.error('Error fetching finance data:', e);
+    } finally {
+      isFetchingRef.current = false;
     }
   };
 
   useEffect(() => {
     fetchData();
 
+    const scheduleRealtimeRefresh = () => {
+      if (realtimeDebounceRef.current) {
+        clearTimeout(realtimeDebounceRef.current);
+      }
+      realtimeDebounceRef.current = setTimeout(() => {
+        fetchData(undefined, true);
+      }, 1500);
+    };
+
     const channels = supabase.channel('finance-updates')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'finance_transactions' }, () => fetchData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'finance_categories' }, () => fetchData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'finance_transactions' }, scheduleRealtimeRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'finance_categories' }, scheduleRealtimeRefresh)
       .subscribe();
 
     return () => {
+      if (realtimeDebounceRef.current) {
+        clearTimeout(realtimeDebounceRef.current);
+      }
       supabase.removeChannel(channels);
     };
   }, []);
