@@ -1358,6 +1358,14 @@ export function Finance() {
         error = retry.error;
       }
 
+      if (error && (error.message?.includes('foreign key') || error.code === '23503')) {
+        const retryNoCat = await supabase
+          .from('finance_transactions')
+          .update({ ...payload, category_id: null })
+          .eq('id', id);
+        error = retryNoCat.error;
+      }
+
       if (error) throw error;
 
       setTransactions(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));

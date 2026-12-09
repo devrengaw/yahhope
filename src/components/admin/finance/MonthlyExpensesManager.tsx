@@ -220,9 +220,9 @@ export function MonthlyExpensesManager({
       ? t.original_amount.toString() 
       : (t.amount > 0 ? (t.amount / (parseFloat(rate) || 0.08103)).toFixed(2) : '');
     setPaymentOriginalAmount(orig);
-    setPaymentDate(t.status === 'completed' && t.date ? t.date.substring(0, 10) : new Date().toISOString().split('T')[0]);
+    setPaymentDate(t.date ? t.date.substring(0, 10) : new Date().toISOString().split('T')[0]);
     setPaymentNotes(t.notes || '');
-    setPaymentStatus(t.status || 'completed');
+    setPaymentStatus('completed');
     setPaymentCategoryId(t.category_id || '');
   };
 
