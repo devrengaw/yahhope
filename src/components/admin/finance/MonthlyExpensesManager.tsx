@@ -1736,8 +1736,8 @@ export function MonthlyExpensesManager({
                   <span>Conta: <strong className="text-slate-800">{paymentModalTx.account || 'Não especificada'}</strong></span>
                   <span>Vencimento: <strong className="text-slate-800">
                     {paymentModalTx.expense_type === 'fixed' 
-                      ? `Dia ${paymentModalTx.date ? (paymentModalTx.date.split('-')[2] || '10') : '10'} todo mês` 
-                      : (paymentModalTx.date || 'Não informada')}
+                      ? `Dia ${paymentModalTx.date ? (paymentModalTx.date.substring(0, 10).split('-')[2] || '10') : '10'} todo mês` 
+                      : (paymentModalTx.date ? paymentModalTx.date.substring(0, 10).split('-').reverse().join('/') : 'Não informada')}
                   </strong></span>
                 </div>
               </div>

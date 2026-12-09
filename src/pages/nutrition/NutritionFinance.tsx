@@ -582,7 +582,9 @@ export function NutritionFinance() {
                       return (
                         <tr key={t.id} className="hover:bg-slate-50/80 transition-all">
                           <td className="px-8 py-4">
-                            <p className="text-xs font-black text-slate-900">{t.date}</p>
+                            <p className="text-xs font-black text-slate-900">
+                              {t.date ? t.date.substring(0, 10).split('-').reverse().join('/') : '-'}
+                            </p>
                             <p className={cn("text-[10px] font-bold uppercase", t.status === 'completed' ? "text-emerald-500" : "text-amber-500")}>
                               {t.status === 'completed' ? 'Efetivado' : 'Pendente'}
                             </p>

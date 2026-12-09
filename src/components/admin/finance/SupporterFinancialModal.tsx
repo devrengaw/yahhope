@@ -434,7 +434,11 @@ export function SupporterFinancialModal({ isOpen, onClose, supporter, onDeleteDo
                 <tbody className="divide-y divide-slate-100 font-medium">
                   {supporter.donations.map((d) => (
                     <tr key={d.id} className="hover:bg-slate-50/60 transition-colors group">
-                      <td className="px-4 py-3 text-slate-600 font-bold">{d.date}</td>
+                      <td className="px-4 py-3 text-slate-600 font-bold">
+                        {d.date && /^\d{4}-\d{2}-\d{2}/.test(d.date)
+                          ? d.date.substring(0, 10).split('-').reverse().join('/')
+                          : d.date}
+                      </td>
                       <td className="px-4 py-3 text-slate-900 font-bold">{d.campaign_title || 'Doação Mensal / Apadrinhamento'}</td>
                       <td className="px-4 py-3 text-slate-500 uppercase font-bold text-[10px]">
                         <span className="px-2 py-0.5 bg-slate-100 rounded-md">
