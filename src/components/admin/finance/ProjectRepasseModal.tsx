@@ -398,7 +398,9 @@ export function ProjectRepasseModal({
       finalRate = parsedSecondary > 0 ? (finalAmountBrl / parsedSecondary) : exchangeRate;
     }
 
-    const incomeCat = categories.find(c => c.type === 'income');
+    const incomeCat =
+      categories.find(c => c.type === 'income' && c.id !== 'cat_sponsorship' && c.id !== 'cat_monthly_maintainer') ||
+      categories.find(c => c.type === 'income');
     const projectName = getModuleDisplayName(selectedModule);
     const formattedMzn = finalOriginalMzn
       ? finalOriginalMzn.toLocaleString('pt-BR', { minimumFractionDigits: 2 })

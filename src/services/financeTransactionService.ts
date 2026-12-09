@@ -394,9 +394,10 @@ export async function ensureCurrentMonthRecurringTransactions(
     return rec !== 'none';
   });
 
-  // 2. Filtra entradas recorrentes (mantenedores e padrinhos mensais)
+  // 2. Filtra entradas recorrentes (mantenedores e padrinhos mensais) — NUNCA repasses internos
   const recurringIncome = transactions.filter(t => {
     if (t.type !== 'income') return false;
+    if (isInternalRepasseTransaction(t)) return false;
     const desc = (t.description || '').toLowerCase();
     const isRecurring = t.recurrence === 'monthly' ||
       desc.includes('mensal') ||

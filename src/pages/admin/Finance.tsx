@@ -1170,7 +1170,9 @@ export function Finance() {
 
   const handleSaveRepasse = async (repasse: RepassePayload) => {
     try {
-      const incomeCat = categories.find(c => c.type === 'income');
+      const incomeCat =
+        categories.find(c => c.type === 'income' && c.id !== 'cat_sponsorship' && c.id !== 'cat_monthly_maintainer') ||
+        categories.find(c => c.type === 'income');
       const basePayload: any = {
         description: repasse.description,
         amount: repasse.amount,
