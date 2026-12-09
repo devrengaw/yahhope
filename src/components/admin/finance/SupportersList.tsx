@@ -367,9 +367,17 @@ export function SupportersList() {
           Math.floor((Date.now() - new Date(latestPaidDonationIso).getTime()) / (1000 * 60 * 60 * 24)) <= MAX_INACTIVE_DAYS_BEFORE_CHURN
         );
 
+        const hasOnlyUnpaidAttempts =
+          !isKnownPadrinho &&
+          !isKnownMantenedor &&
+          paidDonations.length === 0 &&
+          userDonations.some((d: any) => d.status === 'failed' || d.status === 'pending');
+
         // Identificação estrita de quem é Padrinho de criança vs Doador Mensal vs Doador Geral
         // Alinhado com sponsorshipService.getMetrics(): verifica status ativo (ou reativado por doação recente) E vigência (evaluateSponsorshipValidity)
-        const monthlySponsorships = uniqueSponsorships.filter(sp => {
+        const monthlySponsorships = hasOnlyUnpaidAttempts
+          ? []
+          : uniqueSponsorships.filter(sp => {
           const st = (sp.status || 'active').toLowerCase().trim();
           const isExplicitlyCanceled = st === 'canceled' || st === 'cancelled' || st === 'replaced' || st === 'graduated' || st === 'discharged';
           if (isExplicitlyCanceled) return false;
@@ -878,6 +886,31 @@ export function SupportersList() {
       if (matched) currentId = matched.id;
     }
     setSelectedChildId(currentId);
+  };
+
+  const handleRemoveChildAssignment = async () => {
+    if (!childModalSupporter) return;
+    setIsSavingChild(true);
+    try {
+      const cleanEmail = childModalSupporter.email.toLowerCase().trim();
+      const { error } = await supabase
+        .from('sponsorships')
+        .delete()
+        .ilike('donor_email', cleanEmail);
+      if (error) throw error;
+
+      setChildModalSupporter(null);
+      await fetchSupporters();
+      setSyncFeedback({
+        type: 'success',
+        message: `Vínculo de apadrinhamento de ${childModalSupporter.name} removido com sucesso!`
+      });
+      setTimeout(() => setSyncFeedback(null), 5000);
+    } catch (err: any) {
+      alert(err?.message || 'Erro ao remover vínculo de apadrinhamento.');
+    } finally {
+      setIsSavingChild(false);
+    }
   };
 
   const handleSaveChildAssignment = async (e: React.FormEvent) => {
@@ -1834,31 +1867,43 @@ export function SupportersList() {
                 </p>
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setChildModalSupporter(null)}
-                  className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingChild || !selectedChildId}
-                  className="px-5 py-2.5 text-xs font-black text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-xl transition-all shadow-md active:scale-95 flex items-center gap-2 cursor-pointer"
-                >
-                  {isSavingChild ? (
-                    <>
-                      <RefreshCw size={14} className="animate-spin" />
-                      <span>Salvando...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Save size={14} />
-                      <span>Confirmar Vínculo</span>
-                    </>
-                  )}
-                </button>
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+                {(childModalSupporter.sponsoredChildId || (childModalSupporter.sponsorships || []).length > 0) ? (
+                  <button
+                    type="button"
+                    disabled={isSavingChild}
+                    onClick={handleRemoveChildAssignment}
+                    className="px-3.5 py-2.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Desvincular Criança
+                  </button>
+                ) : <span />}
+                <div className="flex items-center gap-2 ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => setChildModalSupporter(null)}
+                    className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingChild || !selectedChildId}
+                    className="px-5 py-2.5 text-xs font-black text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-xl transition-all shadow-md active:scale-95 flex items-center gap-2 cursor-pointer"
+                  >
+                    {isSavingChild ? (
+                      <>
+                        <RefreshCw size={14} className="animate-spin" />
+                        <span>Salvando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save size={14} />
+                        <span>Confirmar Vínculo</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
