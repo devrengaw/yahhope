@@ -4,7 +4,7 @@ import { Transaction, TransactionCategory, TransactionType, Project } from '../.
 import { CategorySelectWithCreate } from './CategorySelectWithCreate';
 import { getMznToBrlRate, ExchangeRateResult } from '../../../services/currencyService';
 import { Campaign } from '../../../contexts/FundraisingContext';
-import { PROJECT_OWN_INCOME_TAG } from '../../../services/financeTransactionService';
+import { PROJECT_OWN_INCOME_TAG, INTERNAL_REPASSE_TAG, isInternalRepasseTransaction } from '../../../services/financeTransactionService';
 import { cn } from '../../../lib/utils';
 
 interface TransactionModalProps {
@@ -287,9 +287,14 @@ export function TransactionModal({
           : ''
         : '';
 
-    // Marca explicitamente como Entrada Própria quando for receita direta de um projeto (sem sair do Caixa Geral)
-    const isProjectOwnIncome = type === 'income' && selectedModule && selectedModule !== 'global';
-    const projectIncomeTag = isProjectOwnIncome ? PROJECT_OWN_INCOME_TAG : '';
+    // Preserva a marcação de Repasse Interno ao editar um repasse; caso contrário marca como Entrada Própria quando for receita direta de projeto
+    const isEditingInternalRepasse = Boolean(editingTransaction && isInternalRepasseTransaction(editingTransaction));
+    const isProjectOwnIncome = !isEditingInternalRepasse && type === 'income' && selectedModule && selectedModule !== 'global';
+    const projectIncomeTag = isEditingInternalRepasse
+      ? INTERNAL_REPASSE_TAG
+      : isProjectOwnIncome
+      ? PROJECT_OWN_INCOME_TAG
+      : '';
 
     const combinedNotes = [projectIncomeTag, mznNote, rulerNote].filter(Boolean).join(' ') || undefined;
 

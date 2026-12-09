@@ -56,8 +56,7 @@ import {
   ensureCurrentMonthRecurringTransactions,
   isInternalRepasseTransaction,
   isProjectOwnIncomeTransaction,
-  calculateMonthlyFixedTotal,
-  buildSafeMonthDate
+  calculateMonthlyFixedTotal
 } from '../../services/financeTransactionService';
 import { Project } from '../../lib/mockData';
 import { 
@@ -803,65 +802,6 @@ export function Finance() {
 
     return items;
   }, [availableMonths, currentMonthKey, transactions, projectCardsData.cards]);
-
-  // Detecta repasses retroativos que foram salvos fora do mês indicado na descrição (ex: salvos em Dezembro)
-  const [isFixingRetroDates, setIsFixingRetroDates] = useState(false);
-
-  const misdatedRetroactiveRepasses = useMemo(() => {
-    const shortMap: Record<string, string> = {
-      jan: '01', fev: '02', mar: '03', abr: '04', mai: '05', jun: '06',
-      jul: '07', ago: '08', set: '09', out: '10', nov: '11', dez: '12'
-    };
-
-    const result: Array<{ tx: Transaction; expectedMonthKey: string; targetDate: string }> = [];
-
-    transactions.forEach(t => {
-      if (!isInternalRepasse(t)) return;
-      const match = (t.description || '').match(/\(([a-zA-Z]{3})\/(\d{4})\)/);
-      if (!match) return;
-      const mNum = shortMap[match[1].toLowerCase()];
-      const year = match[2];
-      if (!mNum || !year) return;
-
-      const expectedMonthKey = `${year}-${mNum}`;
-      const actualMonthKey = parseDateParts(t.date).key;
-      if (actualMonthKey !== expectedMonthKey) {
-        result.push({
-          tx: t,
-          expectedMonthKey,
-          targetDate: buildSafeMonthDate(expectedMonthKey, 31)
-        });
-      }
-    });
-
-    return result;
-  }, [transactions]);
-
-  const handleFixMisdatedRetroactiveRepasses = async () => {
-    if (misdatedRetroactiveRepasses.length === 0) return;
-    setIsFixingRetroDates(true);
-    try {
-      const updatesById = new Map<string, string>();
-      for (const item of misdatedRetroactiveRepasses) {
-        const { error } = await supabase
-          .from('finance_transactions')
-          .update({ date: item.targetDate })
-          .eq('id', item.tx.id);
-        if (error) throw error;
-        updatesById.set(item.tx.id, item.targetDate);
-      }
-      setTransactions(prev =>
-        prev.map(t => (updatesById.has(t.id) ? { ...t, date: updatesById.get(t.id)! } : t))
-      );
-      setRulerFeedback(`${updatesById.size} repasse(s) retroativo(s) movido(s) para os meses corretos!`);
-      setTimeout(() => setRulerFeedback(null), 5000);
-    } catch (e: any) {
-      console.error('Erro ao corrigir datas dos repasses retroativos:', e);
-      alert('Não foi possível corrigir as datas no banco: ' + (e?.message || 'tente novamente.'));
-    } finally {
-      setIsFixingRetroDates(false);
-    }
-  };
 
   // ============================================================================
   // ESTATÍSTICAS DA RÉGUA DE CAMPANHAS CONECTADA AO FINANCEIRO
@@ -1984,34 +1924,6 @@ export function Finance() {
                 </button>
               </div>
             </div>
-
-            {/* Alerta de Repasses Retroativos salvos com data errada (ex: em Dezembro) */}
-            {misdatedRetroactiveRepasses.length > 0 && (
-              <div className="bg-rose-50 border border-rose-200 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className="p-2.5 bg-rose-100 text-rose-700 rounded-xl shrink-0">
-                    <AlertCircle size={20} />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-black text-rose-950">
-                      {misdatedRetroactiveRepasses.length} repasse(s) retroativo(s) estão com data fora do mês de competência
-                    </h4>
-                    <p className="text-xs text-rose-800/90 font-medium mt-0.5">
-                      Ex.: {misdatedRetroactiveRepasses.slice(0, 3).map(i => i.tx.description).join(' • ')}. Clique ao lado para mover automaticamente para os meses corretos.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={isFixingRetroDates}
-                  onClick={handleFixMisdatedRetroactiveRepasses}
-                  className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl text-xs font-black shadow-sm flex items-center gap-2 shrink-0 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-                >
-                  <RefreshCw size={14} className={isFixingRetroDates ? 'animate-spin' : ''} />
-                  {isFixingRetroDates ? 'Movendo...' : 'Mover para os Meses Corretos'}
-                </button>
-              </div>
-            )}
 
             {/* Alerta de Repasses Retroativos Pendentes (Meses Anteriores) */}
             {retroactivePendingItems.length > 0 && (
