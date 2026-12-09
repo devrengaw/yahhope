@@ -1300,18 +1300,53 @@ export function Finance() {
         ...(updates.description ? { description: updates.description } : {})
       };
 
-      let { error } = await supabase.from('finance_transactions').update({
+      const fullUpdatePayload: any = {
         ...payload,
         ...(updates.original_amount !== undefined ? { original_amount: updates.original_amount } : {}),
         ...(updates.exchange_rate !== undefined ? { exchange_rate: updates.exchange_rate } : {})
-      }).eq('id', id);
+      };
 
-      if (error && error.message?.includes('column')) {
-        await supabase.from('finance_transactions').update(payload).eq('id', id);
+      let error: any = null;
+      try {
+        const res = await supabase.from('finance_transactions').update(fullUpdatePayload).eq('id', id);
+        error = res.error;
+      } catch (patchErr: any) {
+        error = patchErr;
       }
 
+      if (error && String(error.message || error).includes('Failed to fetch')) {
+        const existingTx = transactions.find(t => t.id === id);
+        if (existingTx) {
+          const upsertRes = await supabase
+            .from('finance_transactions')
+            .upsert([{
+              id,
+              description: existingTx.description,
+              amount: existingTx.amount,
+              type: existingTx.type,
+              category_id: existingTx.category_id || null,
+              date: existingTx.date,
+              account: existingTx.account || 'Conta Principal',
+              module: existingTx.module || 'global',
+              ...fullUpdatePayload
+            }], { onConflict: 'id' });
+          error = upsertRes.error;
+        }
+      }
+
+      if (error && error.message?.includes('column')) {
+        const retry = await supabase.from('finance_transactions').update(payload).eq('id', id);
+        error = retry.error;
+      }
+
+      if (error) throw error;
+
       setTransactions(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));
-      await refreshFundraising();
+      try {
+        await refreshFundraising();
+      } catch (rfErr) {
+        console.warn('Pagamento atualizado, mas houve falha ao atualizar régua:', rfErr);
+      }
     } catch (e) {
       console.error('Error updating payment in Finance:', e);
       setTransactions(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));

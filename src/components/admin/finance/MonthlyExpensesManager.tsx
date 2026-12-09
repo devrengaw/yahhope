@@ -220,7 +220,7 @@ export function MonthlyExpensesManager({
       ? t.original_amount.toString() 
       : (t.amount > 0 ? (t.amount / (parseFloat(rate) || 0.08103)).toFixed(2) : '');
     setPaymentOriginalAmount(orig);
-    setPaymentDate(t.status === 'completed' && t.date ? t.date : new Date().toISOString().split('T')[0]);
+    setPaymentDate(t.status === 'completed' && t.date ? t.date.substring(0, 10) : new Date().toISOString().split('T')[0]);
     setPaymentNotes(t.notes || '');
     setPaymentStatus(t.status || 'completed');
     setPaymentCategoryId(t.category_id || '');
@@ -1345,7 +1345,7 @@ export function MonthlyExpensesManager({
                                 </div>
                               )}
                               <p className="text-[11px] font-bold text-slate-500">
-                                Vencimento: Dia {t.date ? (t.date.split('-')[2] || '10') : '10'} todo mês
+                                Vencimento: Dia {t.date ? (t.date.substring(0, 10).split('-')[2] || '10') : '10'} todo mês
                               </p>
                             </div>
                           ) : (
@@ -1363,7 +1363,7 @@ export function MonthlyExpensesManager({
                               </button>
                               <div>
                                 <p className="text-xs font-black text-slate-900 tracking-wider">
-                                  {t.date}
+                                  {t.date ? t.date.substring(0, 10).split('-').reverse().join('/') : '-'}
                                 </p>
                                 <p className={cn(
                                   "text-[10px] font-bold uppercase",
