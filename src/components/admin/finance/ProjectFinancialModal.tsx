@@ -361,7 +361,7 @@ export function ProjectFinancialModal({
                             {tx.status === 'completed' ? <CheckCircle2 size={15} /> : <Clock size={15} />}
                           </button>
                         )}
-                        {onEditTransaction && !isRepasse && (
+                        {onEditTransaction && (
                           <button
                             type="button"
                             onClick={() => onEditTransaction(tx)}

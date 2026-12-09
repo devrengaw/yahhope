@@ -955,12 +955,30 @@ export function Finance() {
       };
 
       if (newTx.id) {
-        // Atualização de lançamento existente
-        let { data, error } = await supabase
-          .from('finance_transactions')
-          .update(fullPayload)
-          .eq('id', newTx.id)
-          .select();
+        // Atualização de lançamento existente (com fallback para upsert via POST caso PATCH falhe por rede/CORS)
+        let data: any[] | null = null;
+        let error: any = null;
+
+        try {
+          const res = await supabase
+            .from('finance_transactions')
+            .update(fullPayload)
+            .eq('id', newTx.id)
+            .select();
+          data = res.data;
+          error = res.error;
+        } catch (patchErr: any) {
+          error = patchErr;
+        }
+
+        if (error && String(error.message || error).includes('Failed to fetch')) {
+          const upsertRes = await supabase
+            .from('finance_transactions')
+            .upsert([{ id: newTx.id, ...fullPayload }], { onConflict: 'id' })
+            .select();
+          data = upsertRes.data;
+          error = upsertRes.error;
+        }
 
         if (error && error.message?.includes('column')) {
           const retry = await supabase
@@ -970,6 +988,15 @@ export function Finance() {
             .select();
           data = retry.data;
           error = retry.error;
+        }
+        if (error && (error.message?.includes('foreign key') || error.code === '23503')) {
+          const retryNoCat = await supabase
+            .from('finance_transactions')
+            .update({ ...basePayload, category_id: null })
+            .eq('id', newTx.id)
+            .select();
+          data = retryNoCat.data;
+          error = retryNoCat.error;
         }
         if (error) throw error;
 
@@ -988,7 +1015,11 @@ export function Finance() {
 
         setTransactions(prev => prev.map(t => (t.id === updatedTx.id ? updatedTx : t)));
         if (newTx.type === 'income') {
-          await refreshFundraising();
+          try {
+            await refreshFundraising();
+          } catch (rfErr) {
+            console.warn('Lançamento salvo, mas houve falha ao atualizar régua:', rfErr);
+          }
         }
         return;
       }
