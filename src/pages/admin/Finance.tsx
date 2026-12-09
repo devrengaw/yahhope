@@ -3496,6 +3496,7 @@ export function Finance() {
         defaultExpenseType={expenseModalType}
         projects={projects}
         defaultModule={expenseDefaultModule}
+        defaultMonth={selectedMonth}
         onAddCategory={(newCat) => setCategories(prev => [...prev.filter(c => c.id !== newCat.id), newCat])}
       />
 

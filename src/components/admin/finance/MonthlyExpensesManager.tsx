@@ -1568,6 +1568,7 @@ export function MonthlyExpensesManager({
         onAddCategory={handleCategoryCreated}
         paymentAccounts={paymentAccounts}
         onAddPaymentAccount={handleAddPaymentAccount}
+        defaultMonth={selectedMonth}
       />
 
       {/* Modal de Criação de Conta de Pagamento */}

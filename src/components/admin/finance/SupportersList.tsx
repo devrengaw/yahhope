@@ -58,6 +58,7 @@ export function SupportersList() {
   const [unsubscribedEmails, setUnsubscribedEmails] = useState<Set<string>>(new Set());
   const [selectedChildId, setSelectedChildId] = useState<string>('');
   const [isSavingChild, setIsSavingChild] = useState(false);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isDistributingChildren, setIsDistributingChildren] = useState(false);
 
   const fetchSupporters = async () => {
@@ -541,6 +542,21 @@ export function SupportersList() {
                 ? 'pending'
                 : 'active';
 
+        const candidateDates: string[] = [];
+        userDonations.forEach((d: any) => {
+          const dt = (d.paid_at || d.created_at || '').substring(0, 10);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(dt)) candidateDates.push(dt);
+        });
+        uniqueSponsorships.forEach((sp: any) => {
+          const dt = (sp.start_date || sp.created_at || '').substring(0, 10);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(dt)) candidateDates.push(dt);
+        });
+        if (user?.created_at && /^\d{4}-\d{2}-\d{2}/.test(user.created_at)) {
+          candidateDates.push(user.created_at.substring(0, 10));
+        }
+        candidateDates.sort();
+        const earliestSince = candidateDates[0] || new Date().toISOString().split('T')[0];
+
         mappedSupporters.push({
           id: user?.id || `donor_${email}`,
           name: donorName,
@@ -550,6 +566,7 @@ export function SupportersList() {
           role: roleDisplay,
           status: computedStatus,
           joinedAt: userDonations[userDonations.length - 1]?.created_at || user?.created_at || new Date().toISOString(),
+          memberSince: earliestSince,
           sponsoredChildName: childName,
           sponsoredChildVillage: childVillage,
           sponsoredChildId: sponsoredChildId,
@@ -648,42 +665,100 @@ export function SupportersList() {
     });
   }, [supporters, searchTerm, statusFilter, roleFilter]);
 
-  // Exportar Relatório Geral de Apoiadores
-  const handleExportCSV = () => {
+  const formatBrDate = (dateStr?: string): string => {
+    if (!dateStr) return '-';
+    const clean = dateStr.substring(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+      return clean.split('-').reverse().join('/');
+    }
+    return dateStr;
+  };
+
+  const formatDurationSince = (dateStr?: string): string => {
+    if (!dateStr) return '-';
+    const clean = dateStr.substring(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return '-';
+    const [y, m, d] = clean.split('-').map(Number);
+    const start = new Date(y, m - 1, d);
+    const now = new Date();
+    const totalMonths = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
+    if (totalMonths <= 0) {
+      const days = Math.max(0, Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
+      return days <= 1 ? 'Hoje / 1 dia' : `${days} dias`;
+    }
+    if (totalMonths < 12) {
+      return totalMonths === 1 ? '1 mês' : `${totalMonths} meses`;
+    }
+    const years = Math.floor(totalMonths / 12);
+    const remMonths = totalMonths % 12;
+    const yLabel = years === 1 ? '1 ano' : `${years} anos`;
+    if (remMonths === 0) return yLabel;
+    return `${yLabel} e ${remMonths === 1 ? '1 mês' : `${remMonths} meses`}`;
+  };
+
+  // Exportar Relatório Geral / Mantenedores & Padrinhos
+  const handleExportCSV = (scope: 'filtered' | 'maintainers_and_sponsors' | 'maintainers' | 'sponsors' = 'filtered') => {
+    const targetList =
+      scope === 'maintainers_and_sponsors'
+        ? supporters.filter(s => s.role === 'Padrinho' || s.role === 'Doador Mensal')
+        : scope === 'maintainers'
+        ? supporters.filter(s => s.role === 'Doador Mensal')
+        : scope === 'sponsors'
+        ? supporters.filter(s => s.role === 'Padrinho')
+        : filteredSupporters;
+
     const headers = [
       'Nome do Apoiador',
       'E-mail',
       'Telefone',
       'Papel / Vínculo',
       'Criança Apadrinhada',
-      'Data de Cadastro',
+      'Mantenedor / Apoiador Desde',
+      'Tempo de Apoio',
       'Status',
+      'Valor Mensal (R$)',
       'Total Contribuído (R$)',
       'Qtd Doações',
       'Última Contribuição'
     ];
 
-    const rows = filteredSupporters.map(s => [
-      `"${s.name}"`,
-      s.email,
-      s.phone || '-',
-      s.role,
-      `"${s.sponsoredChildName || '-'}"`,
-      new Date(s.joinedAt).toLocaleDateString('pt-BR'),
-      s.status === 'active' ? 'Ativo' : s.status === 'pending' ? 'Pendente' : 'Inativo',
-      s.totalDonated.toFixed(2),
-      s.donationsCount,
-      s.lastDonationDate || '-'
-    ]);
+    const rows = targetList.map(s => {
+      const sinceDate = s.memberSince || s.joinedAt;
+      const roleLabel = s.role === 'Doador Mensal' ? 'Mantenedor Mensal' : s.role;
+      return [
+        `"${(s.name || '').replace(/"/g, '""')}"`,
+        s.email,
+        s.phone || '-',
+        roleLabel,
+        `"${(s.sponsoredChildName || '-').replace(/"/g, '""')}"`,
+        formatBrDate(sinceDate),
+        formatDurationSince(sinceDate),
+        s.status === 'active' ? 'Ativo' : s.status === 'pending' ? 'Pendente' : 'Inativo',
+        (s.monthlyAmount || 0).toFixed(2),
+        s.totalDonated.toFixed(2),
+        s.donationsCount,
+        formatBrDate(s.lastDonationDate)
+      ];
+    });
 
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvString = '\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\n');
+    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `relatorio_financeiro_apoiadores_${new Date().toISOString().split('T')[0]}.csv`);
+    const filePrefix =
+      scope === 'maintainers_and_sponsors'
+        ? 'mantenedores_e_padrinhos'
+        : scope === 'maintainers'
+        ? 'mantenedores_mensais'
+        : scope === 'sponsors'
+        ? 'padrinhos'
+        : 'apoiadores';
+    link.setAttribute('href', url);
+    link.setAttribute('download', `yahhope_${filePrefix}_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Sincronizar e buscar mantenedores reais diretamente no Stripe via Webhook / Edge Function
@@ -1304,14 +1379,67 @@ export function SupportersList() {
             </button>
 
             {/* Exportar CSV */}
-            <button
-              onClick={handleExportCSV}
-              className="flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-bold text-slate-700 shadow-sm transition-all active:scale-95 ml-auto lg:ml-0"
-              title="Baixar planilha de apoiadores"
-            >
-              <Download size={14} className="text-slate-500" />
-              Exportar CSV
-            </button>
+            <div className="relative ml-auto lg:ml-0">
+              <button
+                type="button"
+                onClick={() => setIsExportMenuOpen(prev => !prev)}
+                className="flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-bold text-slate-700 shadow-sm transition-all active:scale-95 cursor-pointer"
+                title="Extrair lista de apoiadores, mantenedores e padrinhos"
+              >
+                <Download size={14} className="text-slate-500" />
+                <span>Exportar Lista ▾</span>
+              </button>
+
+              {isExportMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setIsExportMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5 z-40 animate-in fade-in zoom-in-95 duration-150">
+                    <button
+                      type="button"
+                      title="Baixar planilha de apoiadores"
+                      onClick={() => { setIsExportMenuOpen(false); handleExportCSV('filtered'); }}
+                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer flex items-center justify-between"
+                    >
+                      <span>📋 Lista Filtrada Atual</span>
+                      <span className="text-[10px] text-slate-400">{filteredSupporters.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setIsExportMenuOpen(false); handleExportCSV('maintainers_and_sponsors'); }}
+                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-emerald-50 text-xs font-bold text-emerald-800 cursor-pointer flex items-center justify-between"
+                    >
+                      <span>🤝 Mantenedores & Padrinhos</span>
+                      <span className="text-[10px] text-emerald-600">
+                        {supporters.filter(s => s.role === 'Padrinho' || s.role === 'Doador Mensal').length}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setIsExportMenuOpen(false); handleExportCSV('maintainers'); }}
+                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-blue-50 text-xs font-bold text-blue-800 cursor-pointer flex items-center justify-between"
+                    >
+                      <span>🔁 Apenas Mantenedores</span>
+                      <span className="text-[10px] text-blue-600">
+                        {supporters.filter(s => s.role === 'Doador Mensal').length}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setIsExportMenuOpen(false); handleExportCSV('sponsors'); }}
+                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-rose-50 text-xs font-bold text-rose-800 cursor-pointer flex items-center justify-between"
+                    >
+                      <span>❤️ Apenas Padrinhos</span>
+                      <span className="text-[10px] text-rose-600">
+                        {supporters.filter(s => s.role === 'Padrinho').length}
+                      </span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
 
             {/* Sincronizar com Stripe via Webhook / Edge Function */}
             <button
@@ -1429,6 +1557,11 @@ export function SupportersList() {
                           Já Contribuiu
                         </>
                       )}
+                    </span>
+
+                    <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
+                      <Calendar size={10} />
+                      Desde {formatBrDate(s.memberSince || s.joinedAt)} ({formatDurationSince(s.memberSince || s.joinedAt)})
                     </span>
 
                     {s.isChurned && (

@@ -48,6 +48,7 @@ export interface SupporterData {
   role: string;
   status: 'active' | 'pending' | 'inactive';
   joinedAt: string;
+  memberSince?: string;
   sponsoredChildName?: string;
   sponsoredChildVillage?: string;
   sponsoredChildId?: string;

@@ -53,6 +53,18 @@ interface ExpenseModalProps {
   projects?: Project[];
   defaultModule?: string;
   lockModule?: boolean;
+  defaultMonth?: string;
+}
+
+const EXPENSE_MONTH_NAMES_PT = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+];
+
+function formatExpenseMonthLabel(monthKey: string): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m || m < 1 || m > 12) return monthKey;
+  return `${EXPENSE_MONTH_NAMES_PT[m - 1]} de ${y}`;
 }
 
 export function ExpenseModal({
@@ -66,7 +78,8 @@ export function ExpenseModal({
   onAddPaymentAccount,
   projects = [],
   defaultModule = 'global',
-  lockModule = false
+  lockModule = false,
+  defaultMonth
 }: ExpenseModalProps) {
   const [expenseType, setExpenseType] = useState<'fixed' | 'variable'>(defaultExpenseType);
   const [selectedModule, setSelectedModule] = useState<string>(defaultModule);
@@ -171,6 +184,8 @@ export function ExpenseModal({
     setCategoryId(newCat.id);
     onAddCategory?.(newCat);
   };
+  const currentMonthKey = getLocalMonthKey();
+  const [competenceMonth, setCompetenceMonth] = useState(currentMonthKey);
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [dueDay, setDueDay] = useState(10);
   const [recurrence, setRecurrence] = useState<RecurrenceType>('monthly');
@@ -207,9 +222,16 @@ export function ExpenseModal({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Sincroniza tipo inicial, módulo e categoria quando modal abre
+  // Sincroniza tipo inicial, módulo, mês de competência e categoria quando modal abre
   React.useEffect(() => {
     if (isOpen) {
+      const targetMonth = defaultMonth && defaultMonth !== 'all' ? defaultMonth : currentMonthKey;
+      setCompetenceMonth(targetMonth);
+      setDate(
+        targetMonth < currentMonthKey
+          ? buildSafeMonthDate(targetMonth, 28)
+          : new Date().toISOString().split('T')[0]
+      );
       setExpenseType(defaultExpenseType);
       setSelectedModule(defaultModule || 'global');
       if (defaultExpenseType === 'fixed') {
@@ -222,7 +244,7 @@ export function ExpenseModal({
         setCategoryId(expCats[0].id);
       }
     }
-  }, [isOpen, defaultExpenseType, defaultModule, categories, localCategories]);
+  }, [isOpen, defaultExpenseType, defaultModule, defaultMonth, categories, localCategories]);
 
   if (!isOpen) return null;
 
@@ -271,7 +293,8 @@ export function ExpenseModal({
         : '';
 
       const safeDueDay = Math.min(Math.max(1, dueDay || 10), 31);
-      const safeDateStr = buildSafeMonthDate(getLocalMonthKey(), safeDueDay);
+      const targetCompetence = competenceMonth || currentMonthKey;
+      const safeDateStr = buildSafeMonthDate(targetCompetence, safeDueDay);
 
       const effectiveAccount = account || 'Conta Principal';
       const effectiveModule = selectedModule || 'global';
@@ -547,29 +570,66 @@ export function ExpenseModal({
                 )}
 
                 {expenseType === 'fixed' && recurrence === 'monthly' ? (
-                  <div>
-                    <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
-                      Dia do Vencimento Mensal
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-400">Todo dia</span>
-                      <input
-                        type="number"
-                        min="1"
-                        max="31"
-                        value={dueDay}
-                        onChange={(e) => setDueDay(Number(e.target.value))}
-                        className="w-20 border-2 border-slate-100 rounded-2xl px-3 py-3 text-sm font-black text-center text-slate-900 focus:outline-none focus:border-slate-300 transition-all"
-                        required
-                      />
-                      <span className="text-xs font-bold text-slate-400">de cada mês</span>
+                  <div className="space-y-2.5">
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-black uppercase tracking-wider text-slate-700">
+                          Mês Inicial / Competência
+                        </label>
+                        {competenceMonth < currentMonthKey && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black uppercase">
+                            Retroativa
+                          </span>
+                        )}
+                      </div>
+                      <select
+                        value={competenceMonth}
+                        onChange={(e) => setCompetenceMonth(e.target.value)}
+                        className="w-full border-2 border-slate-100 rounded-2xl px-3 py-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-slate-300 bg-white"
+                      >
+                        {Array.from({ length: 13 }, (_, idx) => {
+                          const [cy, cm] = currentMonthKey.split('-').map(Number);
+                          const d = new Date(cy, cm - 1 - idx, 1);
+                          const k = getLocalMonthKey(d);
+                          return (
+                            <option key={k} value={k}>
+                              {idx === 0 ? `Mês Atual: ${formatExpenseMonthLabel(k)}` : `⏪ ${formatExpenseMonthLabel(k)}`}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">
+                        Dia do Vencimento Mensal
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-400">Todo dia</span>
+                        <input
+                          type="number"
+                          min="1"
+                          max="31"
+                          value={dueDay}
+                          onChange={(e) => setDueDay(Number(e.target.value))}
+                          className="w-20 border-2 border-slate-100 rounded-2xl px-3 py-2.5 text-sm font-black text-center text-slate-900 focus:outline-none focus:border-slate-300 transition-all"
+                          required
+                        />
+                        <span className="text-xs font-bold text-slate-400">de cada mês</span>
+                      </div>
                     </div>
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
-                      {expenseType === 'fixed' ? 'Data do Próximo Pagamento' : 'Data da Despesa'}
-                    </label>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-xs font-black uppercase tracking-wider text-slate-700">
+                        {expenseType === 'fixed' ? 'Data do Próximo Pagamento' : 'Data da Despesa'}
+                      </label>
+                      {date && date.slice(0, 7) < currentMonthKey && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black uppercase">
+                          Retroativa
+                        </span>
+                      )}
+                    </div>
                     <input
                       type="date"
                       value={date}
