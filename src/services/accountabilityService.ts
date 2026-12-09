@@ -7,8 +7,11 @@ export const ACCOUNTABILITY_2026_PATH = '/prestacao2026';
 export interface AccountabilityConfig {
   mode: 'establishing' | 'published';
   title: string;
+  titleEn?: string;
   subtitle: string;
+  subtitleEn?: string;
   thankYouMessage: string;
+  thankYouMessageEn?: string;
   showLiveNumbers: boolean;
   showProjectsBreakdown: boolean;
   showMonthlyTimeline: boolean;
@@ -21,9 +24,13 @@ const SETTINGS_ID = 'accountability_2026_config';
 export const DEFAULT_ACCOUNTABILITY_CONFIG: AccountabilityConfig = {
   mode: 'establishing',
   title: 'Prestação de Contas e Transparência 2026',
+  titleEn: '2026 Accountability & Transparency Report',
   subtitle: 'Acompanhe de forma íntegra nossas entradas, nossas saídas, o saldo em caixa e cada projeto executado pela YAH Hope.',
+  subtitleEn: 'Track our income, expenses, cash balance, and every project executed by YAH Hope with full integrity.',
   thankYouMessage:
     'Muito obrigado por caminhar conosco! Se você chegou aqui pelo QR Code do nosso Cartão de Agradecimento, saiba que cada vida alcançada é fruto da sua generosidade e confiança.',
+  thankYouMessageEn:
+    'Thank you so much for walking with us! If you arrived here via the QR Code on our Thank-You Card, know that every life reached is the fruit of your generosity and trust.',
   showLiveNumbers: false,
   showProjectsBreakdown: true,
   showMonthlyTimeline: true,

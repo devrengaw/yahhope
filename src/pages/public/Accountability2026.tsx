@@ -26,6 +26,7 @@ import { PublicFooter } from '../../components/PublicFooter';
 import { cn } from '../../lib/utils';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
+import { getTranslationCache, translateHtmlOrPlainText } from '../../i18n/autoTranslate';
 import { isSpamFinanceTransaction, deduplicateFinanceTransactions } from '../../utils/userCleanup';
 import {
   ACCOUNTABILITY_2026_DOMAIN,
@@ -70,6 +71,50 @@ export function Accountability2026() {
   const [projects, setProjects] = useState<PublicProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedYear, setSelectedYear] = useState<'2026' | 'all'>('2026');
+  const [translationRevision, setTranslationRevision] = useState(0);
+
+  useEffect(() => {
+    if (!isEn) return;
+
+    const cache = getTranslationCache();
+    const toTranslate = new Set<string>();
+
+    const queueIfNeeded = (val?: string) => {
+      const trimmed = val?.trim();
+      if (trimmed && !cache[trimmed]) {
+        toTranslate.add(trimmed);
+      }
+    };
+
+    if (config.title !== DEFAULT_ACCOUNTABILITY_CONFIG.title) {
+      queueIfNeeded(config.title);
+    }
+    if (config.subtitle !== DEFAULT_ACCOUNTABILITY_CONFIG.subtitle) {
+      queueIfNeeded(config.subtitle);
+    }
+    if (config.thankYouMessage !== DEFAULT_ACCOUNTABILITY_CONFIG.thankYouMessage) {
+      queueIfNeeded(config.thankYouMessage);
+    }
+
+    for (const p of projects) {
+      queueIfNeeded(p.name);
+      queueIfNeeded(p.description);
+      queueIfNeeded(p.category);
+    }
+
+    if (toTranslate.size === 0) return;
+
+    let cancelled = false;
+    Promise.all(Array.from(toTranslate).map((text) => translateHtmlOrPlainText(text))).then(() => {
+      if (!cancelled) {
+        setTranslationRevision((r) => r + 1);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isEn, config, projects]);
 
   useEffect(() => {
     let mounted = true;
@@ -177,11 +222,24 @@ export function Accountability2026() {
     const consolidatedCash = totalIncome - totalExpense;
 
     // Projetos executados
+    const cache = isEn ? getTranslationCache() : {};
+    const translateDynamic = (text?: string): string | undefined => {
+      if (!text) return text;
+      if (!isEn) return text;
+      return cache[text.trim()] || text;
+    };
+
     const nutriProj = projects.find(p => (p.name || '').toLowerCase().includes('nutri'));
     const commProj = projects.find(p => (p.name || '').toLowerCase().includes('comunica') || p.module === 'communication');
 
-    const buildProjectSummary = (moduleKey: string, name: string, description: string, category: string) => {
-      const nameLower = name.toLowerCase();
+    const buildProjectSummary = (
+      moduleKey: string,
+      matchName: string,
+      displayName: string,
+      description: string,
+      category: string
+    ) => {
+      const nameLower = matchName.toLowerCase();
       const projRepasses = repasses.filter(r => {
         const m = (r.module || '').toLowerCase();
         const d = (r.description || '').toLowerCase();
@@ -198,7 +256,7 @@ export function Accountability2026() {
 
       return {
         id: moduleKey,
-        name,
+        name: displayName,
         description,
         category,
         repassedAmt,
@@ -208,25 +266,30 @@ export function Accountability2026() {
       };
     };
 
+    const defaultNutriName = tr('Casa Nutri — Nutrição Infantil (Moçambique)', 'Casa Nutri — Child Nutrition (Mozambique)');
+    const defaultNutriDesc = tr(
+      'Acompanhamento nutricional clínico, suplementação, cestas básicas, visitas domiciliares e cuidado contínuo às crianças e famílias em Moçambique.',
+      'Clinical nutritional monitoring, supplementation, food baskets, home visits, and ongoing care for children and families in Mozambique.'
+    );
+    const defaultCommName = tr('Comunicação, Transparência & Captação', 'Communication, Transparency & Fundraising');
+    const defaultCommDesc = tr(
+      'Manutenção da plataforma de apadrinhamento, portal do mantenedor, prestação de contas e mobilização de novos apoiadores.',
+      'Maintenance of the sponsorship platform, supporter portal, financial reporting, and mobilization of new supporters.'
+    );
+
     const executedProjects = [
       buildProjectSummary(
         'nutrition',
-        nutriProj?.name || tr('Casa Nutri — Nutrição Infantil (Moçambique)', 'Casa Nutri — Child Nutrition (Mozambique)'),
-        nutriProj?.description ||
-          tr(
-            'Acompanhamento nutricional clínico, suplementação, cestas básicas, visitas domiciliares e cuidado contínuo às crianças e famílias em Moçambique.',
-            'Clinical nutritional monitoring, supplementation, food baskets, home visits, and ongoing care for children and families in Mozambique.'
-          ),
+        nutriProj?.name || defaultNutriName,
+        translateDynamic(nutriProj?.name) || defaultNutriName,
+        translateDynamic(nutriProj?.description) || defaultNutriDesc,
         tr('Saúde & Nutrição Infantil', 'Child Health & Nutrition')
       ),
       buildProjectSummary(
         'communication',
-        commProj?.name || tr('Comunicação, Transparência & Captação', 'Communication, Transparency & Fundraising'),
-        commProj?.description ||
-          tr(
-            'Manutenção da plataforma de apadrinhamento, portal do mantenedor, prestação de contas e mobilização de novos apoiadores.',
-            'Maintenance of the sponsorship platform, supporter portal, financial reporting, and mobilization of new supporters.'
-          ),
+        commProj?.name || defaultCommName,
+        translateDynamic(commProj?.name) || defaultCommName,
+        translateDynamic(commProj?.description) || defaultCommDesc,
         tr('Infraestrutura & Transparência', 'Infrastructure & Transparency')
       ),
       ...projects
@@ -238,8 +301,9 @@ export function Accountability2026() {
           buildProjectSummary(
             p.id,
             p.name,
-            p.description || tr('Projeto social acompanhado e executado pela YAH Hope.', 'Social project monitored and executed by YAH Hope.'),
-            p.category || tr('Desenvolvimento Social', 'Social Development')
+            translateDynamic(p.name) || p.name,
+            translateDynamic(p.description) || tr('Projeto social acompanhado e executado pela YAH Hope.', 'Social project monitored and executed by YAH Hope.'),
+            translateDynamic(p.category) || tr('Desenvolvimento Social', 'Social Development')
           )
         )
     ];
@@ -256,9 +320,25 @@ export function Accountability2026() {
       consolidatedCash,
       executedProjects
     };
-  }, [transactions, projects, selectedYear]);
+  }, [transactions, projects, selectedYear, isEn, tr, translationRevision]);
 
   const showNumbers = config.mode === 'published' || config.showLiveNumbers || forceLivePreview;
+  const cache = isEn ? getTranslationCache() : {};
+  const displayTitle = isEn
+    ? config.title === DEFAULT_ACCOUNTABILITY_CONFIG.title
+      ? config.titleEn || DEFAULT_ACCOUNTABILITY_CONFIG.titleEn || config.title
+      : cache[config.title.trim()] || config.title
+    : config.title;
+  const displaySubtitle = isEn
+    ? config.subtitle === DEFAULT_ACCOUNTABILITY_CONFIG.subtitle
+      ? config.subtitleEn || DEFAULT_ACCOUNTABILITY_CONFIG.subtitleEn || config.subtitle
+      : cache[config.subtitle.trim()] || config.subtitle
+    : config.subtitle;
+  const displayThankYouMessage = isEn
+    ? config.thankYouMessage === DEFAULT_ACCOUNTABILITY_CONFIG.thankYouMessage
+      ? config.thankYouMessageEn || DEFAULT_ACCOUNTABILITY_CONFIG.thankYouMessageEn || config.thankYouMessage
+      : cache[config.thankYouMessage.trim()] || config.thankYouMessage
+    : config.thankYouMessage;
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900">
@@ -318,11 +398,11 @@ export function Accountability2026() {
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight max-w-3xl mx-auto">
-            {config.title}
+            {displayTitle}
           </h1>
 
           <p className="text-slate-300 text-sm sm:text-lg max-w-2xl mx-auto font-medium leading-relaxed">
-            {config.subtitle}
+            {displaySubtitle}
           </p>
 
           {/* Mensagem Especial do Cartão de Agradecimento */}
@@ -335,7 +415,7 @@ export function Accountability2026() {
                 {tr('Você veio pelo Cartão de Agradecimento?', 'Did you arrive via the Thank-You Card?')}
               </span>
               <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-medium">
-                {config.thankYouMessage}
+                {displayThankYouMessage}
               </p>
             </div>
           </div>
