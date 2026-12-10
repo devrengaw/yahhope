@@ -140,28 +140,37 @@ export function Patients() {
       };
     }
 
-    const patientEventsWithReturn = pEvents.filter(e => e.return_date);
-    if (patientEventsWithReturn.length === 0) return { date: '--', isHospitalized: false, isOverdue: false };
-    
-    const latestWithReturn = patientEventsWithReturn[0];
-    const returnDateStr = latestWithReturn.return_date!.split('T')[0];
-
-    // If a newer clinical attendance (not observation/acs_visit) already occurred on or after
-    // the scheduled return date without setting a new return_date, that old return was already fulfilled.
     const latestAttendance = pEvents.find(
-      e => e.event_type !== 'observation' && e.event_type !== 'acs_visit'
+      e => e.event_type === 'acompanhamento' || e.event_type === 'initial'
     );
+
+    const patientEventsWithReturn = pEvents.filter(e => e.return_date);
+    const latestWithReturn = patientEventsWithReturn[0];
+    const todayStr = formatLocalDate(new Date());
+
+    // If the child has a clinical attendance without a saved return_date (or newer than the last event with return_date),
+    // compute the standard 14-day return (same weekday, 2 weeks later) from that attendance.
     if (
       latestAttendance &&
-      latestAttendance.id !== latestWithReturn.id &&
-      latestAttendance.date.split('T')[0] > latestWithReturn.date.split('T')[0] &&
-      latestAttendance.date.split('T')[0] >= returnDateStr
+      !latestAttendance.is_discharge &&
+      (!latestWithReturn || (
+        latestAttendance.id !== latestWithReturn.id &&
+        latestAttendance.date.split('T')[0] > latestWithReturn.date.split('T')[0]
+      ))
     ) {
-      return { date: '--', isHospitalized: false, isOverdue: false };
+      const computedReturn = addDays(parseLocalDate(latestAttendance.date), 14);
+      const computedStr = formatLocalDate(computedReturn);
+      return {
+        date: computedReturn.toLocaleDateString('pt-BR'),
+        isHospitalized: false,
+        isOverdue: computedStr < todayStr
+      };
     }
 
+    if (!latestWithReturn) return { date: '--', isHospitalized: false, isOverdue: false };
+    
+    const returnDateStr = latestWithReturn.return_date!.split('T')[0];
     const returnDate = parseLocalDate(returnDateStr);
-    const todayStr = formatLocalDate(new Date());
     const isOverdue = returnDateStr < todayStr;
     
     return {

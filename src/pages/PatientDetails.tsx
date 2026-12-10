@@ -253,7 +253,7 @@ export function PatientDetails() {
         setNewMuac(lastEvent.muac?.toString() || '');
         setNewHead(lastEvent.head_circumference?.toString() || '');
         setNewNotes(lastEvent.notes || '');
-        setReturnDate(lastEvent.return_date || '');
+        setReturnDate(lastEvent.return_date || (!lastEvent.is_discharge && lastEvent.date ? formatLocalDate(addDays(parseLocalDate(lastEvent.date), 14)) : ''));
         setSelectedKits(lastEvent.kit_delivered || []);
         if (lastEvent.prescriptions && lastEvent.prescriptions.length > 0) {
           setPrescriptions(lastEvent.prescriptions.map((p: any, idx: number) => ({
@@ -350,7 +350,7 @@ export function PatientDetails() {
     setNewMuac(event.muac?.toString() || '');
     setNewHead(event.head_circumference?.toString() || '');
     setNewNotes(event.notes || '');
-    setReturnDate(event.return_date || '');
+    setReturnDate(event.return_date || (!event.is_discharge && event.date ? formatLocalDate(addDays(parseLocalDate(event.date), 14)) : ''));
     setSelectedKits(event.kit_delivered || []);
     if (event.prescriptions && event.prescriptions.length > 0) {
       setPrescriptions(event.prescriptions.map((p: any, idx: number) => ({
@@ -649,7 +649,7 @@ export function PatientDetails() {
       professional: professional || user?.name || 'Profissional',
       prescriptions: validPrescriptions.length > 0 ? validPrescriptions : undefined,
       notes: newNotes,
-      return_date: isDischarge ? undefined : (returnDate || undefined),
+      return_date: isDischarge ? undefined : (returnDate || (eventDate ? formatLocalDate(addDays(parseLocalDate(eventDate), 14)) : undefined)),
       kit_delivered: selectedKits.length > 0 ? selectedKits : undefined,
       is_discharge: isDischarge,
     };
