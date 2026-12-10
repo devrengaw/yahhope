@@ -15,7 +15,7 @@ import { ptBR } from 'date-fns/locale';
 import { useAtendimento } from '../contexts/AtendimentoContext';
 import { usePatients } from '../contexts/PatientContext';
 import { useAuth } from '../contexts/AuthContext';
-import { formatLocalDate, cn } from '../lib/utils';
+import { formatLocalDate, parseLocalDate, cn } from '../lib/utils';
 
 export function Dashboard() {
   const today = new Date();
@@ -34,7 +34,7 @@ export function Dashboard() {
   
   const referralEvents = events
     .filter(e => e.event_type === 'referral')
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    .sort((a, b) => parseLocalDate(b.date).getTime() - parseLocalDate(a.date).getTime());
 
   const statusData = [
     { name: 'Normal', value: patients.filter(p => p.status === 'Adequado').length, color: '#10b981' },
@@ -51,7 +51,7 @@ export function Dashboard() {
     const nextMonthStart = startOfMonth(subMonths(date, -1));
 
     const count = events.filter(e => {
-      const eDate = new Date(e.date);
+      const eDate = parseLocalDate(e.date);
       return eDate >= monthStart && eDate < nextMonthStart;
     }).length;
 
@@ -158,7 +158,7 @@ export function Dashboard() {
                       <div>
                         <h3 className="text-sm font-black text-slate-900">{patient?.name || 'Criança'}</h3>
                         <p className="text-xs text-slate-500 font-medium">Motivo: {ref.notes.split('.')[0]}</p>
-                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Encaminhado em {new Date(ref.date).toLocaleDateString()}</p>
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Encaminhado em {parseLocalDate(ref.date).toLocaleDateString('pt-BR')}</p>
                       </div>
                     </div>
                     <Link to={`/nutrition/patients/${ref.patient_id}`} className="p-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all">

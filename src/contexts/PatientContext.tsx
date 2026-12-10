@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { evaluateNutritionalStatus } from '../lib/whoStandards';
 import { differenceInMonths } from 'date-fns';
-import { parseLocalDate } from '../lib/utils';
+import { parseLocalDate, formatLocalDate } from '../lib/utils';
 
 interface PatientContextType {
   patients: Patient[];
@@ -62,7 +62,7 @@ export function PatientProvider({ children }: { children: React.ReactNode }) {
             const childEvents = eventsData
               .filter(e => e.child_id === c.id)
               .sort((a, b) => {
-                const diff = new Date(b.date).getTime() - new Date(a.date).getTime();
+                const diff = parseLocalDate(b.date).getTime() - parseLocalDate(a.date).getTime();
                 if (diff !== 0) return diff;
                 if (b.created_at && a.created_at) {
                   return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
@@ -208,7 +208,7 @@ export function PatientProvider({ children }: { children: React.ReactNode }) {
     // 3. Insert social triage
     const { data: st, error: stError } = await supabase.from('social_triage').insert({
       child_id: childId,
-      date: payload.service_date || new Date().toISOString().split('T')[0]
+      date: payload.service_date || formatLocalDate(new Date())
     }).select().single();
     
     if (!stError && st) {
@@ -257,7 +257,7 @@ export function PatientProvider({ children }: { children: React.ReactNode }) {
     // 7. Initial Assessments
     const { data: ia, error: iaError } = await supabase.from('initial_assessments').insert({
       child_id: childId,
-      date: payload.service_date || new Date().toISOString().split('T')[0],
+      date: payload.service_date || formatLocalDate(new Date()),
       informant: payload.informant,
       main_complaint: payload.main_complaint,
       history: payload.history,
@@ -359,7 +359,7 @@ export function PatientProvider({ children }: { children: React.ReactNode }) {
     const { error: eventError } = await supabase.from('clinical_events').insert({
       child_id: childId,
       event_type: 'initial',
-      date: payload.service_date || new Date().toISOString().split('T')[0],
+      date: payload.service_date || formatLocalDate(new Date()),
       weight: payload.weight ? parseFloat(payload.weight) : null,
       height: payload.height ? parseFloat(payload.height) : null,
       muac: payload.muac ? parseFloat(payload.muac) : null,

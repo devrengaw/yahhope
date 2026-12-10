@@ -1,7 +1,7 @@
 import { useState, useMemo, FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, Plus, Filter, ChevronRight, X, User, MapPin, Activity, Building2, History, UserX, CheckCircle2 } from 'lucide-react';
-import { calculateAge, cn, formatLocalDate } from '../lib/utils';
+import { calculateAge, cn, formatLocalDate, parseLocalDate, formatDisplayDate } from '../lib/utils';
 import { usePatients } from '../contexts/PatientContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useAtendimento } from '../contexts/AtendimentoContext';
@@ -54,7 +54,7 @@ export function Patients() {
   const getHistoryInfo = (p: Patient) => {
     const pEvents = events
       .filter(e => e.patient_id === p.id)
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      .sort((a, b) => parseLocalDate(b.date).getTime() - parseLocalDate(a.date).getTime());
     
     const closeEvent = pEvents.find(e => e.notes?.includes('[ATENDIMENTO ENCERRADO]') || e.nutritional_status === 'Encerrado' || e.nutritional_status === 'Encerrada');
     const dischargeEvent = pEvents.find(e => e.is_discharge || e.nutritional_status === 'Alta' || e.notes?.includes('[ALTA'));
@@ -76,7 +76,7 @@ export function Patients() {
 
     return {
       type,
-      date: event?.date ? new Date(event.date).toLocaleDateString('pt-BR') : '--',
+      date: event?.date ? formatDisplayDate(event.date) : '--',
       reason: reason || '--'
     };
   };
@@ -122,7 +122,7 @@ export function Patients() {
   const getNextReturnDate = (patient: Patient) => {
     const pEvents = events
       .filter(e => e.patient_id === patient.id)
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      .sort((a, b) => parseLocalDate(b.date).getTime() - parseLocalDate(a.date).getTime());
     const latestEvent = pEvents[0];
 
     const isHospitalized = patient.status === 'Internada' || 
@@ -143,9 +143,26 @@ export function Patients() {
     const patientEventsWithReturn = pEvents.filter(e => e.return_date);
     if (patientEventsWithReturn.length === 0) return { date: '--', isHospitalized: false, isOverdue: false };
     
-    // Check if the return date is in the past
-    const returnDate = new Date(patientEventsWithReturn[0].return_date!);
-    const isOverdue = returnDate < new Date(new Date().setHours(0,0,0,0));
+    const latestWithReturn = patientEventsWithReturn[0];
+    const returnDateStr = latestWithReturn.return_date!.split('T')[0];
+
+    // If a newer clinical attendance (not observation/acs_visit) already occurred on or after
+    // the scheduled return date without setting a new return_date, that old return was already fulfilled.
+    const latestAttendance = pEvents.find(
+      e => e.event_type !== 'observation' && e.event_type !== 'acs_visit'
+    );
+    if (
+      latestAttendance &&
+      latestAttendance.id !== latestWithReturn.id &&
+      latestAttendance.date.split('T')[0] > latestWithReturn.date.split('T')[0] &&
+      latestAttendance.date.split('T')[0] >= returnDateStr
+    ) {
+      return { date: '--', isHospitalized: false, isOverdue: false };
+    }
+
+    const returnDate = parseLocalDate(returnDateStr);
+    const todayStr = formatLocalDate(new Date());
+    const isOverdue = returnDateStr < todayStr;
     
     return {
       date: returnDate.toLocaleDateString('pt-BR'),
@@ -157,7 +174,7 @@ export function Patients() {
   const handleOpenDischarge = (p: Patient) => {
     setSelectedHospitalizedPatient(p);
     setHospDischargeDate(formatLocalDate(new Date()));
-    const pEvents = events.filter(e => e.patient_id === p.id).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    const pEvents = events.filter(e => e.patient_id === p.id).sort((a, b) => parseLocalDate(b.date).getTime() - parseLocalDate(a.date).getTime());
     const latestWeight = pEvents.find(e => e.weight !== undefined)?.weight;
     const latestHeight = pEvents.find(e => e.height !== undefined)?.height;
     let suggestedStatus = 'Adequado';
@@ -166,7 +183,7 @@ export function Patients() {
         weight: Number(latestWeight),
         height: Number(latestHeight),
         gender: p.gender,
-        ageInMonths: differenceInMonths(new Date(), new Date(p.dob))
+        ageInMonths: differenceInMonths(new Date(), parseLocalDate(p.dob))
       });
       if (evalRes.status !== 'N/A') suggestedStatus = evalRes.status;
     }
@@ -182,7 +199,7 @@ export function Patients() {
     if (!selectedHospitalizedPatient) return;
     setIsSavingDischarge(true);
     try {
-      const pEvents = events.filter(e => e.patient_id === selectedHospitalizedPatient.id).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const pEvents = events.filter(e => e.patient_id === selectedHospitalizedPatient.id).sort((a, b) => parseLocalDate(b.date).getTime() - parseLocalDate(a.date).getTime());
       const latestClinical = pEvents.find(e => e.event_type !== 'acs_visit' && e.event_type !== 'observation') || pEvents[0];
       const dischargeWeightNum = hospDischargeWeight ? parseFloat(hospDischargeWeight) : latestClinical?.weight;
       const dischargeHeightNum = hospDischargeHeight ? parseFloat(hospDischargeHeight) : latestClinical?.height;

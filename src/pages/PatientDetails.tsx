@@ -1585,7 +1585,7 @@ export function PatientDetails() {
                   </p>
                   {latestWeightEvent && (
                     <p className="text-[10px] font-bold text-emerald-600 mt-2 bg-emerald-50 inline-block px-2 py-0.5 rounded-lg">
-                      Medido em {new Date(latestWeightEvent.date).toLocaleDateString('pt-BR')} ({calculateAge(patient.dob, latestWeightEvent.date)})
+                      Medido em {parseLocalDate(latestWeightEvent.date).toLocaleDateString('pt-BR')} ({calculateAge(patient.dob, latestWeightEvent.date)})
                     </p>
                   )}
                 </div>
@@ -1599,7 +1599,7 @@ export function PatientDetails() {
                   </p>
                   {latestHeightEvent && (
                     <p className="text-[10px] font-bold text-blue-600 mt-2 bg-blue-50 inline-block px-2 py-0.5 rounded-lg">
-                      Em {new Date(latestHeightEvent.date).toLocaleDateString('pt-BR')} ({calculateAge(patient.dob, latestHeightEvent.date)})
+                      Em {parseLocalDate(latestHeightEvent.date).toLocaleDateString('pt-BR')} ({calculateAge(patient.dob, latestHeightEvent.date)})
                     </p>
                   )}
                 </div>
@@ -1627,7 +1627,7 @@ export function PatientDetails() {
                   </p>
                   {latestHeadEvent && (
                     <p className="text-[10px] font-bold text-slate-400 mt-2">
-                      Medido em {new Date(latestHeadEvent.date).toLocaleDateString('pt-BR')} ({calculateAge(patient.dob, latestHeadEvent.date)})
+                      Medido em {parseLocalDate(latestHeadEvent.date).toLocaleDateString('pt-BR')} ({calculateAge(patient.dob, latestHeadEvent.date)})
                     </p>
                   )}
                 </div>
@@ -2216,7 +2216,7 @@ export function PatientDetails() {
                           <div className="mb-4 bg-amber-50/50 border border-amber-100 p-3 rounded-xl flex items-center gap-2 text-xs text-amber-800">
                             <Calendar size={14} className="text-amber-600 shadow-sm" />
                             <span className="font-bold uppercase tracking-tight">Retorno agendado:</span> 
-                            <span className="font-semibold">{new Date(event.return_date).toLocaleDateString()}</span>
+                            <span className="font-semibold">{parseLocalDate(event.return_date).toLocaleDateString('pt-BR')}</span>
                           </div>
                         )}
 

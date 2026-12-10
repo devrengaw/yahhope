@@ -46,7 +46,10 @@ export function formatLocalDate(date: Date): string {
 }
 
 export function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number);
+  if (!dateStr) return new Date(NaN);
+  const clean = dateStr.split('T')[0];
+  const [year, month, day] = clean.split('-').map(Number);
+  if (!year || !month || !day) return new Date(dateStr);
   return new Date(year, month - 1, day, 12, 0, 0); // Midday to avoid DST issues
 }
 
