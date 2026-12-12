@@ -90,6 +90,37 @@ CREATE POLICY "Staff_Manage_Product_Kits"
     OR LOWER(COALESCE((SELECT auth.jwt() ->> 'email'), '')) = 'contato@yahhope.com'
   );
 
+-- 3. Modelo de E-mail padrão para convite de retirada de Kit (com QR Code e dados do apoiador)
+INSERT INTO public.email_templates (
+  name,
+  subject,
+  preheader,
+  heading,
+  body,
+  has_cta,
+  cta_text,
+  cta_url,
+  is_active,
+  send_frequency,
+  send_day,
+  send_time
+)
+VALUES (
+  'kit_pickup_invite',
+  'Convite Especial: Retire seu {{kit_nome}} na YAH Hope! 🎁',
+  'Apresente o seu QR Code exclusivo para retirar o seu Kit.',
+  'Seu {{kit_nome}} está esperando por você!',
+  '<p>Olá, <strong>{{nome_doador}}</strong>!</p><p>Queremos agradecer imensamente por caminhar conosco como <strong>{{perfil_apoiador}}</strong> desde <strong>{{parceiro_desde}}</strong>. Sua generosidade transforma vidas todos os dias na YAH Hope.</p><p>Preparamos com muito carinho um <strong>{{kit_nome}}</strong> para você!</p><p>{{kit_descricao}}</p>{{qr_code_html}}<p><strong>Seus dados cadastrados:</strong><br/>Nome: {{nome_doador}}<br/>E-mail: {{email}}<br/>Celular: {{celular}}<br/>Endereço: {{endereco}}</p><p>Para retirar o seu produto, basta apresentar este QR Code (por este e-mail ou acessando o seu perfil no Portal do Apoiador) para a nossa equipe dar baixa no sistema.</p><p>Com gratidão,<br/>Equipe YAH Hope</p>',
+  true,
+  'Ver meu QR Code no Portal',
+  'https://yahhope.com/portal/kits',
+  true,
+  'manual',
+  1,
+  '09:00'
+)
+ON CONFLICT (name) DO NOTHING;
+
 -- Políticas para kit_distributions:
 -- 1) Apoiador autenticado pode ver apenas os seus próprios registros (por user_id ou e-mail)
 DROP POLICY IF EXISTS "Supporter_Read_Own_Kit_Distributions" ON public.kit_distributions;
@@ -127,3 +158,34 @@ CREATE POLICY "Staff_Manage_Kit_Distributions"
     )
     OR LOWER(COALESCE((SELECT auth.jwt() ->> 'email'), '')) = 'contato@yahhope.com'
   );
+
+-- 3. Modelo de E-mail padrão para convite de retirada de Kit (com QR Code e dados do apoiador)
+INSERT INTO public.email_templates (
+  name,
+  subject,
+  preheader,
+  heading,
+  body,
+  has_cta,
+  cta_text,
+  cta_url,
+  is_active,
+  send_frequency,
+  send_day,
+  send_time
+)
+VALUES (
+  'kit_pickup_invite',
+  'Convite Especial: Retire seu {{kit_nome}} na YAH Hope! 🎁',
+  'Apresente o seu QR Code exclusivo para retirar o seu Kit.',
+  'Seu {{kit_nome}} está esperando por você!',
+  '<p>Olá, <strong>{{nome_doador}}</strong>!</p><p>Queremos agradecer imensamente por caminhar conosco como <strong>{{perfil_apoiador}}</strong> desde <strong>{{parceiro_desde}}</strong>. Sua generosidade transforma vidas todos os dias na YAH Hope.</p><p>Preparamos com muito carinho um <strong>{{kit_nome}}</strong> para você!</p><p>{{kit_descricao}}</p>{{qr_code_html}}<p><strong>Seus dados cadastrados:</strong><br/>Nome: {{nome_doador}}<br/>E-mail: {{email}}<br/>Celular: {{celular}}<br/>Endereço: {{endereco}}</p><p>Para retirar o seu produto, basta apresentar este QR Code (por este e-mail ou acessando o seu perfil no Portal do Apoiador) para a nossa equipe dar baixa no sistema.</p><p>Com gratidão,<br/>Equipe YAH Hope</p>',
+  true,
+  'Ver meu QR Code no Portal',
+  'https://yahhope.com/portal/kits',
+  true,
+  'manual',
+  1,
+  '09:00'
+)
+ON CONFLICT (name) DO NOTHING;

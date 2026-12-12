@@ -587,6 +587,31 @@ export async function markKitAsPending(id: string): Promise<KitDistribution> {
 
 // ==================== ENVIO DE QR CODE POR E-MAIL ====================
 
+export const DEFAULT_KIT_PICKUP_TEMPLATE = {
+  subject: 'Convite Especial: Retire seu {{kit_nome}} na YAH Hope! 🎁',
+  preheader: 'Apresente o seu QR Code exclusivo para retirar o seu Kit.',
+  heading: 'Seu {{kit_nome}} está esperando por você!',
+  body: `<p>Olá, <strong>{{nome_doador}}</strong>!</p>
+<p>Queremos agradecer imensamente por caminhar conosco como <strong>{{perfil_apoiador}}</strong> desde <strong>{{parceiro_desde}}</strong>. Sua generosidade transforma vidas todos os dias na YAH Hope.</p>
+<p>Preparamos com muito carinho um <strong>{{kit_nome}}</strong> para você!</p>
+<p>{{kit_descricao}}</p>
+{{qr_code_html}}
+<p><strong>Seus dados cadastrados:</strong><br/>Nome: {{nome_doador}}<br/>E-mail: {{email}}<br/>Celular: {{celular}}<br/>Endereço: {{endereco}}</p>
+<p>Para retirar o seu produto, basta apresentar este QR Code (por este e-mail ou acessando o seu perfil no Portal do Apoiador) para a nossa equipe dar baixa no sistema.</p>
+<p>Com gratidão,<br/>Equipe YAH Hope</p>`,
+  has_cta: true,
+  cta_text: 'Ver meu QR Code no Portal',
+  cta_url: '/portal/kits',
+};
+
+function applyTemplateVariables(text: string, vars: Record<string, string>): string {
+  let result = text || '';
+  for (const [key, val] of Object.entries(vars)) {
+    result = result.split(`{{${key}}}`).join(val);
+  }
+  return result;
+}
+
 export async function sendKitQrCodeEmail(distribution: KitDistribution): Promise<void> {
   const cleanEmail = (distribution.email || '').trim().toLowerCase();
   if (!cleanEmail) {
@@ -604,18 +629,47 @@ export async function sendKitQrCodeEmail(distribution: KitDistribution): Promise
       ? window.location.origin
       : 'https://yahhope.com';
 
+  // Busca dados complementares do usuário cadastrado no site, caso faltem na distribuição
+  let phoneValue = distribution.phone || '';
+  let addressValue = distribution.address || '';
+  let partnerSinceValue = distribution.partner_since || '';
+
+  if (!phoneValue || !addressValue || !partnerSinceValue) {
+    const { data: userRow } = await supabase
+      .from('users')
+      .select('phone, address, created_at')
+      .ilike('email', cleanEmail)
+      .maybeSingle();
+
+    if (userRow) {
+      if (!phoneValue && userRow.phone) phoneValue = userRow.phone;
+      if (!addressValue && userRow.address) addressValue = userRow.address;
+      if (!partnerSinceValue && userRow.created_at) partnerSinceValue = userRow.created_at;
+    }
+  }
+
+  // Busca modelo editável de e-mail em email_templates
+  const { data: dbTemplate } = await supabase
+    .from('email_templates')
+    .select('subject, preheader, heading, body, has_cta, cta_text, cta_url')
+    .eq('name', 'kit_pickup_invite')
+    .maybeSingle();
+
+  const tpl = {
+    subject: dbTemplate?.subject || DEFAULT_KIT_PICKUP_TEMPLATE.subject,
+    preheader: dbTemplate?.preheader || DEFAULT_KIT_PICKUP_TEMPLATE.preheader,
+    heading: dbTemplate?.heading || DEFAULT_KIT_PICKUP_TEMPLATE.heading,
+    body: dbTemplate?.body || DEFAULT_KIT_PICKUP_TEMPLATE.body,
+    has_cta: dbTemplate?.has_cta ?? DEFAULT_KIT_PICKUP_TEMPLATE.has_cta,
+    cta_text: dbTemplate?.cta_text || DEFAULT_KIT_PICKUP_TEMPLATE.cta_text,
+    cta_url: dbTemplate?.cta_url || `${appOrigin}/portal/kits`,
+  };
+
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=${encodeURIComponent(
     distribution.qr_code_token
   )}`;
-  const kitName = distribution.kit?.name || 'Kit Especial YAH Hope';
-  const kitDesc = distribution.kit?.description
-    ? `<p style="color:#475569;font-size:14px;margin:8px 0 0;">${distribution.kit.description}</p>`
-    : '';
 
-  const htmlBody = `
-    <p>Olá, <strong>${distribution.full_name}</strong>!</p>
-    <p>Sua parceria com a <strong>YAH Hope</strong> faz toda a diferença na vida de muitas crianças. Preparamos um <strong>${kitName}</strong> para você!</p>
-    ${kitDesc}
+  const qrCodeHtmlBlock = `
     <div style="margin:24px 0;padding:24px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;text-align:center;">
       <p style="margin:0 0 12px;font-size:13px;font-weight:700;color:#0f172a;text-transform:uppercase;letter-spacing:0.05em;">
         Seu QR Code de Retirada
@@ -626,8 +680,50 @@ export async function sendKitQrCodeEmail(distribution: KitDistribution): Promise
         ${distribution.qr_code_token}
       </p>
     </div>
-    <p>Apresente este QR Code (por este e-mail ou diretamente no seu perfil do Portal do Apoiador) no momento da retirada para darmos baixa no seu Kit.</p>
   `;
+
+  const roles: string[] = [];
+  if (distribution.is_mantenedor) roles.push('Mantenedora');
+  if (distribution.is_padrinho) roles.push('Padrinha');
+  if (distribution.is_esporadico) roles.push('Doador(a) Esporádico(a)');
+  const perfilLabel = roles.length > 0 ? roles.join(' • ') : 'Parceiro(a) YAH Hope';
+
+  const partnerSinceFormatted = partnerSinceValue
+    ? new Date(partnerSinceValue).toLocaleDateString('pt-BR')
+    : 'nossa jornada';
+
+  const kitName = distribution.kit?.name || 'Kit Especial YAH Hope';
+  const kitDesc = distribution.kit?.description || '';
+
+  const vars: Record<string, string> = {
+    nome_doador: distribution.full_name,
+    nome: distribution.full_name,
+    email: cleanEmail,
+    celular: phoneValue || 'Não informado',
+    endereco: addressValue || 'Não informado',
+    perfil_apoiador: perfilLabel,
+    parceiro_desde: partnerSinceFormatted,
+    kit_nome: kitName,
+    kit_descricao: kitDesc,
+    qr_code_token: distribution.qr_code_token,
+    qr_code_url: qrImageUrl,
+    qr_code_html: qrCodeHtmlBlock,
+  };
+
+  const finalSubject = applyTemplateVariables(tpl.subject, vars);
+  const finalPreheader = applyTemplateVariables(tpl.preheader, vars);
+  const finalHeading = applyTemplateVariables(tpl.heading, vars);
+  let finalBody = applyTemplateVariables(tpl.body, vars);
+
+  // Garante que o QR Code sempre seja exibido caso o usuário tenha removido {{qr_code_html}} ao editar o template
+  if (!finalBody.includes(distribution.qr_code_token)) {
+    finalBody += qrCodeHtmlBlock;
+  }
+
+  const rawCtaUrl = applyTemplateVariables(tpl.cta_url, vars);
+  const finalCtaUrl = rawCtaUrl.startsWith('http')
+    ? rawCtaUrl
+    : `${appOrigin}${rawCtaUrl.startsWith('/') ? '' : '/'}${rawCtaUrl}`;
 
   const res = await fetch(`${supabaseUrl}/functions/v1/send-campaign`, {
     method: 'POST',
@@ -639,17 +735,17 @@ export async function sendKitQrCodeEmail(distribution: KitDistribution): Promise
       isTransactional: true,
       to: cleanEmail,
       recipientName: distribution.full_name,
-      subject: `Seu QR Code para retirada do ${kitName} - YAH Hope`,
-      heading: `Seu ${kitName} está disponível!`,
-      preheader: `Apresente o código ${distribution.qr_code_token} para retirar o seu Kit.`,
-      body_html: htmlBody,
-      has_cta: true,
-      cta_text: 'Ver meu QR Code no Portal',
-      cta_url: `${appOrigin}/portal/kits`,
+      subject: finalSubject,
+      heading: finalHeading,
+      preheader: finalPreheader,
+      body_html: finalBody,
+      has_cta: tpl.has_cta,
+      cta_text: tpl.cta_text,
+      cta_url: finalCtaUrl,
       sender_name: 'YAH Hope',
       sender_email: 'contato@yahhope.com',
       dispatchSource: 'manual',
-      dispatchTitle: `[Produtos/Kits] QR Code (${distribution.full_name})`,
+      dispatchTitle: `[Produtos/Kits] Convite Retirada (${distribution.full_name})`,
     }),
   });
 

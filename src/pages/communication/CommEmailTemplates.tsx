@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { 
   Mail, Save, FileText, CheckCircle2, Image as ImageIcon, Palette, 
   Settings, LayoutTemplate, Heart, Eye, Send, Sparkles, Power, Repeat, 
-  Clock, Calendar, RefreshCw, AlertCircle, AlertTriangle, Search, Users, X, Check 
+  Clock, Calendar, RefreshCw, AlertCircle, AlertTriangle, Search, Users, X, Check, Package
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { supabase } from '../../lib/supabase';
@@ -11,8 +11,9 @@ import { RichTextEditor } from '../../components/admin/communication/RichTextEdi
 import { CommEmailCampaigns } from './CommEmailCampaigns';
 import { sponsorshipService } from '../../services/sponsorshipService';
 import { isSpamOrMockUser } from '../../utils/userCleanup';
+import { DEFAULT_KIT_PICKUP_TEMPLATE } from '../../services/productKitsService';
 
-type TemplateType = 'donation_thank_you' | 'accountability' | 'new_admin_user' | 'new_sponsor' | 'new_maintainer';
+type TemplateType = 'donation_thank_you' | 'accountability' | 'new_admin_user' | 'new_sponsor' | 'new_maintainer' | 'kit_pickup_invite';
 
 interface EmailTemplate {
   subject: string;
@@ -131,6 +132,21 @@ export function CommEmailTemplates() {
       send_time: '09:00',
       last_sent_at: null,
       next_run_at: null
+    },
+    kit_pickup_invite: {
+      subject: DEFAULT_KIT_PICKUP_TEMPLATE.subject,
+      preheader: DEFAULT_KIT_PICKUP_TEMPLATE.preheader,
+      heading: DEFAULT_KIT_PICKUP_TEMPLATE.heading,
+      body: DEFAULT_KIT_PICKUP_TEMPLATE.body,
+      has_cta: DEFAULT_KIT_PICKUP_TEMPLATE.has_cta,
+      cta_text: DEFAULT_KIT_PICKUP_TEMPLATE.cta_text,
+      cta_url: 'https://yahhope.com/portal/kits',
+      is_active: true,
+      send_frequency: 'manual',
+      send_day: 1,
+      send_time: '09:00',
+      last_sent_at: null,
+      next_run_at: null
     }
   });
 
@@ -156,7 +172,7 @@ export function CommEmailTemplates() {
         setTemplates(prev => {
           const newTemplates = { ...prev };
           templatesData.forEach(t => {
-            if (t.name === 'donation_thank_you' || t.name === 'accountability' || t.name === 'new_admin_user' || t.name === 'new_sponsor' || t.name === 'new_maintainer') {
+            if (t.name === 'donation_thank_you' || t.name === 'accountability' || t.name === 'new_admin_user' || t.name === 'new_sponsor' || t.name === 'new_maintainer' || t.name === 'kit_pickup_invite') {
               newTemplates[t.name] = {
                 subject: t.subject || prev[t.name].subject,
                 preheader: t.preheader || prev[t.name].preheader,
@@ -193,7 +209,7 @@ export function CommEmailTemplates() {
       });
       if (settingsErr) throw settingsErr;
 
-      const templateTypes: TemplateType[] = ['donation_thank_you', 'accountability', 'new_admin_user', 'new_sponsor', 'new_maintainer'];
+      const templateTypes: TemplateType[] = ['donation_thank_you', 'accountability', 'new_admin_user', 'new_sponsor', 'new_maintainer', 'kit_pickup_invite'];
       const templatesToUpsert = templateTypes.map(key => ({
         name: key,
         subject: templates[key].subject,
@@ -741,6 +757,29 @@ export function CommEmailTemplates() {
               {templates.new_maintainer.is_active ? 'Ativo' : 'Off'}
             </span>
           </button>
+
+          <button
+            onClick={() => setActiveTab('kit_pickup_invite')}
+            className={cn(
+              "w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-bold transition-all text-left text-sm mt-1",
+              activeTab === 'kit_pickup_invite' 
+                ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" 
+                : "text-slate-600 hover:bg-slate-50 border border-transparent"
+            )}
+          >
+            <div className="flex items-center gap-2.5 truncate">
+              <Package size={17} className={activeTab === 'kit_pickup_invite' ? "text-teal-600" : "text-slate-400"} />
+              <span className="truncate">Retirada de Kit (QR)</span>
+            </div>
+            <span className={cn(
+              "text-[10px] font-black px-1.5 py-0.5 rounded-md border shrink-0",
+              templates.kit_pickup_invite.is_active 
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200" 
+                : "bg-slate-100 text-slate-500 border-slate-200"
+            )}>
+              {templates.kit_pickup_invite.is_active ? 'Ativo' : 'Off'}
+            </span>
+          </button>
         </div>
 
         {/* COLUNA 2: Campos do Template */}
@@ -1011,7 +1050,10 @@ export function CommEmailTemplates() {
                         📌 Variáveis disponíveis (clique para copiar):
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        {['{{nome_doador}}', '{{valor_doacao}}', '{{data}}'].map(v => (
+                        {(activeTab === 'kit_pickup_invite'
+                          ? ['{{nome_doador}}', '{{email}}', '{{celular}}', '{{endereco}}', '{{perfil_apoiador}}', '{{parceiro_desde}}', '{{kit_nome}}', '{{kit_descricao}}', '{{qr_code_token}}', '{{qr_code_html}}']
+                          : ['{{nome_doador}}', '{{valor_doacao}}', '{{data}}']
+                        ).map(v => (
                           <button 
                             key={v}
                             onClick={() => navigator.clipboard.writeText(v)}
