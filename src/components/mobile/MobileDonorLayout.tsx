@@ -15,7 +15,8 @@ import {
   ExternalLink,
   ChevronRight,
   ShieldCheck,
-  GraduationCap
+  GraduationCap,
+  QrCode
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotification } from '../../contexts/NotificationContext';
@@ -388,6 +389,18 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
                   <ChevronRight size={16} className="text-orange-400" />
                 </Link>
               )}
+
+              <Link
+                to="/portal/kits"
+                onClick={() => setIsProfileOpen(false)}
+                className="flex items-center justify-between p-3.5 rounded-2xl text-slate-700 hover:bg-slate-100 transition-all text-xs font-bold"
+              >
+                <div className="flex items-center gap-3">
+                  <QrCode size={18} className="text-teal-600" />
+                  <span>{tr('Meus Kits & QR Code', 'My Kits & QR Code')}</span>
+                </div>
+                <ChevronRight size={16} className="text-slate-400" />
+              </Link>
 
               <Link
                 to="/portal/donations"

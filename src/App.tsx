@@ -116,6 +116,8 @@ import { MobileDonorDonate } from './pages/portal/mobile/MobileDonorDonate';
 import { MobileDonorSponsor } from './pages/portal/mobile/MobileDonorSponsor';
 import { PortalMyDonations } from './pages/portal/PortalMyDonations';
 import { PortalUniversityProgram } from './pages/portal/PortalUniversityProgram';
+import { PortalKits } from './pages/portal/PortalKits';
+import { ProductKits } from './pages/products/ProductKits';
 import { UniversityProvider } from './contexts/UniversityContext';
 import { getUserAuthorizedModules, getDefaultAuthorizedRouteForUser, getFirstAuthorizedNutritionRoute, getFirstAuthorizedAdminRoute } from './lib/universityPermissions';
 import { UniversityPermissionGuard } from './pages/university/UniversityPermissionGuard';
@@ -135,7 +137,7 @@ function ProtectedRoute({
 }: {
   children: React.ReactNode;
   allowedRoles: string[];
-  requiredModule?: 'admin' | 'workspace' | 'communication' | 'nutrition' | 'university';
+  requiredModule?: 'admin' | 'workspace' | 'communication' | 'nutrition' | 'university' | 'products';
 }) {
   const { user, loading } = useAuth();
   const location = useLocation();
@@ -183,7 +185,8 @@ function ProtectedRoute({
       (requiredModule === 'workspace' && modules.hasWorkspace) ||
       (requiredModule === 'communication' && modules.hasCommunication) ||
       (requiredModule === 'nutrition' && (modules.hasNutrition || user.role === 'OBSERVER')) ||
-      (requiredModule === 'university' && modules.hasUniversity);
+      (requiredModule === 'university' && modules.hasUniversity) ||
+      (requiredModule === 'products' && modules.hasProducts);
 
     if (!isAuthorizedForModule) {
       const fallback = getDefaultAuthorizedRouteForUser(user);
@@ -449,6 +452,22 @@ export default function App() {
                                           </ProtectedRoute>
                                         } />
 
+                                        {/* Produtos Module */}
+                                        <Route path="/produtos/*" element={
+                                          <ProtectedRoute
+                                            allowedRoles={['ADMIN', 'USER', 'VOLUNTEER', 'VOLUNTARIO', 'STAFF', 'SOCIAL_WORKER', 'NURSE', 'DOCTOR', 'ACS', 'COORDINATOR']}
+                                            requiredModule="products"
+                                          >
+                                            <Layout module="products">
+                                              <Routes>
+                                                <Route path="/" element={<Navigate to="/produtos/kits" replace />} />
+                                                <Route path="/kits" element={<ProductKits />} />
+                                                <Route path="*" element={<Navigate to="/produtos/kits" replace />} />
+                                              </Routes>
+                                            </Layout>
+                                          </ProtectedRoute>
+                                        } />
+
                                         {/* Futuro Universitário Module */}
                                         <Route path="/futuro-universitario/*" element={
                                           <ProtectedRoute
@@ -519,6 +538,7 @@ export default function App() {
                                                 <Route path="/shop" element={<SupporterStore />} />
                                                 <Route path="/messages" element={<PortalMessages />} />
                                                 <Route path="/gifts" element={<PortalGifts />} />
+                                                <Route path="/kits" element={<PortalKits />} />
                                                 <Route path="/impact" element={<MobileDonorHome />} />
                                                 <Route path="*" element={<Navigate to="/portal/dashboard" replace />} />
                                               </Routes>

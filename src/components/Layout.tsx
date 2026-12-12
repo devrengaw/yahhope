@@ -85,7 +85,11 @@ const universityNavItems: Array<{
   { name: 'Configurações', path: '/futuro-universitario/settings', icon: Settings, requiredPerm: 'fu:settings:manage' },
 ];
 
-export function Layout({ children, module }: { children: React.ReactNode, module: 'nutrition' | 'workspace' | 'admin' | 'communication' | 'supporter' | 'university' }) {
+const productsNavItems = [
+  { name: 'Kits', path: '/produtos/kits', icon: Package },
+];
+
+export function Layout({ children, module }: { children: React.ReactNode, module: 'nutrition' | 'workspace' | 'admin' | 'communication' | 'supporter' | 'university' | 'products' }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -122,9 +126,10 @@ export function Layout({ children, module }: { children: React.ReactNode, module
     hasCommunication,
     hasAdmin,
     hasUniversity,
+    hasProducts,
   } = getUserAuthorizedModules(user);
 
-  const authorizedModulesCount = [hasWorkspace, hasNutrition, hasUniversity, hasCommunication, hasAdmin].filter(Boolean).length;
+  const authorizedModulesCount = [hasWorkspace, hasNutrition, hasUniversity, hasCommunication, hasAdmin, hasProducts].filter(Boolean).length;
   const canAccessSupporterPortal = isAdmin || user?.role === 'SPONSOR' || user?.role === 'MANTENEDOR' || Boolean(user?.permissions?.includes('portal'));
 
   const initialNavItems = 
@@ -133,6 +138,7 @@ export function Layout({ children, module }: { children: React.ReactNode, module
     module === 'communication' ? communicationNavItems :
     module === 'supporter' ? supporterNavItems :
     module === 'university' ? universityNavItems :
+    module === 'products' ? productsNavItems :
     adminNavItems;
   
   // Filter items by permission
@@ -212,6 +218,7 @@ export function Layout({ children, module }: { children: React.ReactNode, module
     module === 'communication' ? 'Comunicação' :
     module === 'supporter' ? 'Portal do Apoiador' :
     module === 'university' ? 'Futuro Universitário' :
+    module === 'products' ? 'Produtos' :
     'YAH Hope Admin';
     
   
@@ -279,6 +286,21 @@ export function Layout({ children, module }: { children: React.ReactNode, module
           avatarBg: "bg-black/20 border-transparent group-hover:border-white",
           roleText: "text-white/80",
           logoutBtn: "text-white/80 hover:text-white hover:bg-white/10"
+        };
+      case 'products':
+        return {
+          mobileHeader: "bg-teal-700 text-white",
+          sidebarBg: "bg-teal-800 border-transparent text-teal-50",
+          moduleName: "text-teal-200",
+          itemActiveBg: "bg-teal-900/50 text-white shadow-inner",
+          itemInactiveBg: "text-teal-100 hover:bg-teal-700/60 hover:text-white",
+          iconActive: "text-white",
+          iconInactive: "text-teal-200",
+          borderTop: "border-teal-700/50",
+          backLink: "text-teal-200 hover:text-white",
+          avatarBg: "bg-teal-600 border-teal-500 group-hover:border-white",
+          roleText: "text-teal-200",
+          logoutBtn: "text-teal-200 hover:text-white hover:bg-teal-700/50"
         };
       case 'university':
         return {
@@ -400,6 +422,16 @@ export function Layout({ children, module }: { children: React.ReactNode, module
                 className={cn("w-12 h-12 rounded-2xl flex items-center justify-center transition-all group relative", module === 'communication' ? 'bg-black/15 text-white shadow-lg shadow-black/5' : 'text-white/70 hover:bg-white/10 hover:text-white')}
               >
                 <MessageSquare size={22} className={module === 'communication' ? '' : 'group-hover:scale-110 transition-transform'} />
+              </Link>
+            )}
+
+            {hasProducts && (
+              <Link 
+                to="/produtos/kits" 
+                title="Produtos"
+                className={cn("w-12 h-12 rounded-2xl flex items-center justify-center transition-all group relative", module === 'products' ? 'bg-black/15 text-white shadow-lg shadow-black/5' : 'text-white/70 hover:bg-white/10 hover:text-white')}
+              >
+                <Package size={22} className={module === 'products' ? '' : 'group-hover:scale-110 transition-transform'} />
               </Link>
             )}
             
@@ -593,6 +625,22 @@ export function Layout({ children, module }: { children: React.ReactNode, module
                   >
                     <MessageSquare size={16} className={module === 'communication' ? "text-blue-500" : "text-white/80"} />
                     <span className="truncate">Comunicação</span>
+                  </Link>
+                )}
+
+                {hasProducts && (
+                  <Link
+                    to="/produtos/kits"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={cn(
+                      "flex items-center gap-2 p-2 rounded-xl text-xs font-bold transition-all",
+                      module === 'products'
+                        ? "bg-white text-slate-900 shadow-sm ring-2 ring-white/50"
+                        : "bg-black/15 text-white/90 hover:bg-black/25 hover:text-white"
+                    )}
+                  >
+                    <Package size={16} className={module === 'products' ? "text-teal-600" : "text-white/80"} />
+                    <span className="truncate">Produtos</span>
                   </Link>
                 )}
 

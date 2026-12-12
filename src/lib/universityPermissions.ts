@@ -365,6 +365,7 @@ export function getUserAuthorizedModules(user?: User | null) {
       hasCommunication: false,
       hasAdmin: false,
       hasUniversity: false,
+      hasProducts: false,
     };
   }
 
@@ -377,6 +378,7 @@ export function getUserAuthorizedModules(user?: User | null) {
   const nutritionPerms = ['patients', 'attendance', 'waiting-list', 'inventory', 'visits', 'atendimento', 'nutrition', 'nutrition-dashboard', 'nutrition-finance', 'updates', 'management', 'all'];
   const communicationPerms = ['comm-dashboard', 'comm-projects', 'comm-management', 'chat', 'blog', 'campaigns', 'email-templates', 'communication', 'communication-finance', 'top-banner', 'home-highlights', 'impact-metrics', 'newsletter', 'all'];
   const adminPerms = ['admin-dashboard', 'admin-projects', 'admin-finance', 'settings', 'hotsite', 'impact-feed', 'fundraising', 'store', 'local-projects', 'users', 'finance', 'analytics', 'gifts', 'messages', 'admin', 'all'];
+  const productsPerms = ['products', 'kits', 'all'];
 
   const hasExplicitPermissions = perms.length > 0;
   // Detecta se o usuário possui APENAS o default legado ['dashboard']
@@ -399,7 +401,11 @@ export function getUserAuthorizedModules(user?: User | null) {
 
   const hasUniversity = hasUniversityModuleAccess(user);
 
-  const hasOtherSpecificModule = hasNutrition || hasCommunication || hasAdmin || hasUniversity;
+  const hasProducts =
+    isAdmin ||
+    perms.some(p => productsPerms.includes(p));
+
+  const hasOtherSpecificModule = hasNutrition || hasCommunication || hasAdmin || hasUniversity || hasProducts;
 
   const hasWorkspace =
     isAdmin ||
@@ -418,6 +424,7 @@ export function getUserAuthorizedModules(user?: User | null) {
     hasCommunication,
     hasAdmin,
     hasUniversity,
+    hasProducts,
   };
 }
 
@@ -513,14 +520,15 @@ export function getDefaultAuthorizedRouteForUser(user?: User | null): string {
   }
   if (role === 'ADMIN') return '/admin';
 
-  const { hasWorkspace, hasNutrition, hasUniversity, hasCommunication, hasAdmin } = getUserAuthorizedModules(user);
-  const count = [hasWorkspace, hasNutrition, hasUniversity, hasCommunication, hasAdmin].filter(Boolean).length;
+  const { hasWorkspace, hasNutrition, hasUniversity, hasCommunication, hasAdmin, hasProducts } = getUserAuthorizedModules(user);
+  const count = [hasWorkspace, hasNutrition, hasUniversity, hasCommunication, hasAdmin, hasProducts].filter(Boolean).length;
 
   // Se tiver apenas um módulo autorizado, redireciona diretamente para a primeira página autorizada dele
   if (count === 1) {
     if (hasUniversity) return '/futuro-universitario';
     if (hasNutrition) return getFirstAuthorizedNutritionRoute(user);
     if (hasCommunication) return getFirstAuthorizedCommunicationRoute(user);
+    if (hasProducts) return '/produtos/kits';
     if (hasAdmin) return getFirstAuthorizedAdminRoute(user);
     if (hasWorkspace) return '/workspace';
   }
@@ -528,6 +536,7 @@ export function getDefaultAuthorizedRouteForUser(user?: User | null): string {
   if (hasNutrition) return getFirstAuthorizedNutritionRoute(user);
   if (hasUniversity) return '/futuro-universitario';
   if (hasCommunication) return getFirstAuthorizedCommunicationRoute(user);
+  if (hasProducts) return '/produtos/kits';
   if (hasAdmin) return getFirstAuthorizedAdminRoute(user);
   if (hasWorkspace) return '/workspace';
 
