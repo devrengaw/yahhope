@@ -33,7 +33,9 @@ import {
   saveExpenseTransaction, 
   deleteModuleTransaction, 
   toggleModuleTransactionStatus, 
-  updateModuleTransactionPayment 
+  updateModuleTransactionPayment,
+  getLocalMonthKey,
+  isInternalRepasseTransaction
 } from '../../services/financeTransactionService';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -93,7 +95,7 @@ export function NutritionFinance() {
     fetchData();
 
     const channels = supabase.channel('nutrition-finance-updates')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'finance_transactions', filter: 'module=eq.nutrition' }, () => fetchData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'finance_transactions' }, () => fetchData())
       .subscribe();
 
     return () => {
@@ -101,12 +103,11 @@ export function NutritionFinance() {
     };
   }, []);
 
-  const [periodMode, setPeriodMode] = useState<'month' | 'all'>('month');
+  const currentMonthKey = useMemo(() => getLocalMonthKey(), []);
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
 
-  const currentMonthKey = useMemo(() => new Date().toISOString().substring(0, 7), []);
-
-  const currentMonthLabel = useMemo(() => {
-    const parts = currentMonthKey.split('-');
+  const formatMonthLabel = React.useCallback((monthKey: string) => {
+    const parts = monthKey.split('-');
     if (parts.length === 2) {
       const year = parseInt(parts[0], 10);
       const month = parseInt(parts[1], 10) - 1;
@@ -114,81 +115,143 @@ export function NutritionFinance() {
       const raw = dateObj.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
       return raw.charAt(0).toUpperCase() + raw.slice(1);
     }
-    return currentMonthKey;
-  }, [currentMonthKey]);
+    return monthKey;
+  }, []);
+
+  const currentMonthLabel = useMemo(() => formatMonthLabel(currentMonthKey), [currentMonthKey, formatMonthLabel]);
+
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>([currentMonthKey]);
+    transactions.forEach(t => {
+      if (t.date && t.date.length >= 7) {
+        set.add(t.date.substring(0, 7));
+      }
+    });
+    return Array.from(set)
+      .sort((a, b) => b.localeCompare(a))
+      .map(key => ({ key, label: formatMonthLabel(key) }));
+  }, [transactions, currentMonthKey, formatMonthLabel]);
+
+  const selectedMonthLabel = useMemo(
+    () => (selectedMonth === 'all' ? 'Todos os Meses' : formatMonthLabel(selectedMonth)),
+    [selectedMonth, formatMonthLabel]
+  );
 
   const stats = useMemo(() => {
+    const getMznVal = (t: Transaction) =>
+      Number(t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : 0)) || 0;
+
     // 1. Métricas de Todos os Meses (Geral / Acumulado Histórico Realizado)
     const allIncomes = transactions.filter(t => t.type === 'income' && t.status === 'completed');
     const allExpenses = transactions.filter(t => t.type === 'expense');
     const allCompletedExpenses = allExpenses.filter(t => t.status === 'completed');
 
     const totalIncome = allIncomes.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const totalIncomeMzn = allIncomes
+      .filter(t => t.currency === 'MZN')
+      .reduce((acc, t) => acc + getMznVal(t), 0);
     const totalExpense = allCompletedExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
     const totalExpenseMzn = allCompletedExpenses
       .filter(t => t.currency === 'MZN')
-      .reduce((acc, t) => acc + (t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : 0)), 0);
+      .reduce((acc, t) => acc + getMznVal(t), 0);
     const totalBalance = totalIncome - totalExpense;
 
-    // 2. Métricas do Mês Atual (Operacional do Mês — fixos escopados ao mês atual, sem multiplicar por N meses)
-    const fixedExpenses = allExpenses.filter(
-      t => t.expense_type === 'fixed' && t.date && t.date.startsWith(currentMonthKey)
-    );
-    const monthlyEquivalentFixed = fixedExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    // 2. Métricas do Período Selecionado (mês específico ou 'all')
+    const matchesSelected = (dateStr?: string) =>
+      selectedMonth === 'all' || (dateStr ? dateStr.startsWith(selectedMonth) : false);
 
-    const monthlyEquivalentFixedMzn = fixedExpenses
+    const periodIncomes = allIncomes.filter(t => matchesSelected(t.date));
+    const periodIncome = periodIncomes.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const periodIncomeMzn = periodIncomes
       .filter(t => t.currency === 'MZN')
-      .reduce((acc, t) => acc + (t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : 0)), 0);
+      .reduce((acc, t) => acc + getMznVal(t), 0);
 
-    const currentMonthVariables = allExpenses.filter(t => 
-      t.expense_type === 'variable' && 
-      t.date && t.date.startsWith(currentMonthKey)
+    const periodPendingIncomes = transactions.filter(
+      t => t.type === 'income' && t.status === 'pending' && matchesSelected(t.date)
     );
-    const monthlyVariable = currentMonthVariables.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-    const monthlyVariableMzn = currentMonthVariables
+    const periodPendingIncome = periodPendingIncomes.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+
+    const periodExpenses = allExpenses.filter(t => matchesSelected(t.date));
+    const periodPaidExpensesList = periodExpenses.filter(t => t.status === 'completed');
+    const periodPendingExpensesList = periodExpenses.filter(t => t.status === 'pending');
+
+    const periodPaidExpense = periodPaidExpensesList.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const periodPaidExpenseMzn = periodPaidExpensesList
       .filter(t => t.currency === 'MZN')
-      .reduce((acc, t) => acc + (t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : 0)), 0);
+      .reduce((acc, t) => acc + getMznVal(t), 0);
+    const periodPendingExpense = periodPendingExpensesList.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
-    const monthlyExpense = monthlyEquivalentFixed + monthlyVariable;
-    const monthlyExpenseMzn = monthlyEquivalentFixedMzn + monthlyVariableMzn;
-    const monthlyExpenseItemsCount = fixedExpenses.length + currentMonthVariables.length;
+    const periodTotalExpense = periodExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const periodTotalExpenseMzn = periodExpenses
+      .filter(t => t.currency === 'MZN')
+      .reduce((acc, t) => acc + getMznVal(t), 0);
 
-    const currentMonthIncomes = allIncomes.filter(t => t.date && t.date.startsWith(currentMonthKey));
-    const monthlyIncome = currentMonthIncomes.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-    const monthlyBalance = monthlyIncome - monthlyExpense;
+    const periodBalance = periodIncome - periodPaidExpense;
+
+    // 3. Resumo Mês a Mês (Entradas, Saídas e Saldo de cada mês)
+    const monthlyBreakdown = availableMonths.map(m => {
+      const mIncomes = allIncomes.filter(t => t.date && t.date.startsWith(m.key));
+      const mExpenses = allExpenses.filter(t => t.date && t.date.startsWith(m.key));
+      const mPaid = mExpenses.filter(t => t.status === 'completed');
+      const mPending = mExpenses.filter(t => t.status === 'pending');
+
+      const income = mIncomes.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+      const incomeMzn = mIncomes.filter(t => t.currency === 'MZN').reduce((acc, t) => acc + getMznVal(t), 0);
+      const paidExpense = mPaid.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+      const paidExpenseMzn = mPaid.filter(t => t.currency === 'MZN').reduce((acc, t) => acc + getMznVal(t), 0);
+      const pendingExpense = mPending.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+      const totalMonthExpense = mExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+
+      return {
+        monthKey: m.key,
+        monthLabel: m.label,
+        income,
+        incomeMzn,
+        paidExpense,
+        paidExpenseMzn,
+        pendingExpense,
+        totalExpense: totalMonthExpense,
+        balance: income - paidExpense,
+        count: mIncomes.length + mExpenses.length
+      };
+    });
 
     return {
-      // Geral (Todos os meses)
       totalIncome,
+      totalIncomeMzn,
       totalExpense,
       totalExpenseMzn,
       totalBalance,
       totalExpenseCount: allExpenses.length,
-      // Mês atual
-      monthlyIncome,
-      monthlyExpense,
-      monthlyExpenseMzn,
-      monthlyBalance,
-      monthlyFixed: monthlyEquivalentFixed,
-      monthlyVariable,
-      monthlyExpenseCount: monthlyExpenseItemsCount
+      periodIncome,
+      periodIncomeMzn,
+      periodPendingIncome,
+      periodPaidExpense,
+      periodPaidExpenseMzn,
+      periodPendingExpense,
+      periodTotalExpense,
+      periodTotalExpenseMzn,
+      periodBalance,
+      periodExpenseCount: periodExpenses.length,
+      monthlyBreakdown
     };
-  }, [transactions, currentMonthKey]);
+  }, [transactions, selectedMonth, availableMonths]);
 
   const filteredTransactions = useMemo(() => {
     return transactions
       .filter(t => {
+        const matchesMonth = selectedMonth === 'all' || (t.date ? t.date.startsWith(selectedMonth) : false);
         const matchesType = filterType === 'all' || t.type === filterType;
         const desc = t.description || '';
         const matchesSearch = desc.toLowerCase().includes((searchTerm || '').toLowerCase());
-        return matchesType && matchesSearch;
+        return matchesMonth && matchesType && matchesSearch;
       })
       .sort((a, b) => {
         const timeA = new Date(a.date || '').getTime() || 0;
         const timeB = new Date(b.date || '').getTime() || 0;
         return timeB - timeA;
       });
-  }, [transactions, filterType, searchTerm]);
+  }, [transactions, selectedMonth, filterType, searchTerm]);
 
   const handleSaveTransaction = async (
     newTx: Omit<Transaction, 'id'> & { rulerTarget?: string; id?: string }
@@ -339,43 +402,57 @@ export function NutritionFinance() {
           </div>
         </div>
 
-        {/* Filtro de Período e Indicadores */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/80 backdrop-blur-sm p-3 rounded-2xl border border-slate-200/80 shadow-sm">
-          <div className="flex items-center gap-2.5">
+        {/* Filtro de Período e Indicadores (Igual ao Financeiro ADM) */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white/80 backdrop-blur-sm p-3 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="text-xs font-black text-slate-500 uppercase tracking-wider pl-1">Visualização:</span>
             <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200/60 shadow-inner">
               <button
                 type="button"
-                onClick={() => setPeriodMode('month')}
+                onClick={() => setSelectedMonth(currentMonthKey)}
                 className={cn(
                   "px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5",
-                  periodMode === 'month' 
+                  selectedMonth === currentMonthKey
                     ? "bg-white text-emerald-900 shadow-sm border border-emerald-100" 
                     : "text-slate-500 hover:text-slate-800"
                 )}
               >
-                <Calendar size={13} className={periodMode === 'month' ? "text-emerald-600" : "text-slate-400"} />
+                <Calendar size={13} className={selectedMonth === currentMonthKey ? "text-emerald-600" : "text-slate-400"} />
                 Mês Atual ({currentMonthLabel})
               </button>
               <button
                 type="button"
-                onClick={() => setPeriodMode('all')}
+                onClick={() => setSelectedMonth('all')}
                 className={cn(
                   "px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5",
-                  periodMode === 'all' 
+                  selectedMonth === 'all'
                     ? "bg-white text-emerald-900 shadow-sm border border-emerald-100" 
                     : "text-slate-500 hover:text-slate-800"
                 )}
               >
-                <Layers size={13} className={periodMode === 'all' ? "text-emerald-600" : "text-slate-400"} />
+                <Layers size={13} className={selectedMonth === 'all' ? "text-emerald-600" : "text-slate-400"} />
                 Todos os Meses (Acumulado)
               </button>
             </div>
+
+            <select
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-black text-slate-700 focus:ring-2 focus:ring-emerald-200 focus:border-emerald-300 cursor-pointer"
+              title="Selecionar mês específico para visualizar entradas e saídas"
+            >
+              <option value="all">📅 Todos os Meses</option>
+              {availableMonths.map(m => (
+                <option key={m.key} value={m.key}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="text-xs font-bold text-slate-400 pr-1">
-            {periodMode === 'month' 
-              ? `Exibindo custos operacionais de ${currentMonthLabel}`
-              : 'Exibindo histórico acumulado de todos os meses'
+            {selectedMonth === 'all'
+              ? 'Exibindo histórico acumulado de todos os meses'
+              : `Exibindo entradas e saídas de ${selectedMonthLabel}`
             }
           </div>
         </div>
@@ -383,32 +460,42 @@ export function NutritionFinance() {
         {/* Stats Cards (3 Colunas) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           
-          {/* Valor Repassado para o Projeto */}
+          {/* Valor Repassado / Entradas do Projeto */}
           <div className="bg-white p-6 rounded-3xl border border-emerald-100 shadow-xl shadow-emerald-50/60 hover:border-emerald-200 transition-all flex flex-col justify-between">
             <div>
               <div className="flex justify-between items-start mb-4">
                 <div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600"><TrendingUp size={24} /></div>
                 <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 font-black text-[10px] rounded-lg uppercase tracking-wider">
-                  {periodMode === 'month' ? 'Repasse do Mês' : 'Repasses Acumulados'}
+                  {selectedMonth === 'all' ? 'Entradas Acumuladas' : 'Entradas do Mês'}
                 </span>
               </div>
               <p className="text-slate-400 text-xs font-bold uppercase tracking-widest">
-                {periodMode === 'month' ? 'Valor Repassado (Mês Atual)' : 'Valor Repassado (Geral)'}
+                {selectedMonth === 'all' ? 'Valor Repassado / Entradas (Geral)' : `Valor Repassado / Entradas (${selectedMonthLabel})`}
               </p>
               <p className="text-3xl font-black text-slate-900 mt-1">
-                R$ {(periodMode === 'month' ? stats.monthlyIncome : stats.totalIncome).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                R$ {stats.periodIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </p>
+              {stats.periodIncomeMzn > 0 && (
+                <p className="text-xs font-bold text-emerald-600 mt-1">
+                  🇲🇿 {stats.periodIncomeMzn.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} MT em Meticais
+                </p>
+              )}
+              {stats.periodPendingIncome > 0 && (
+                <p className="text-[11px] font-bold text-amber-600 mt-1">
+                  + R$ {stats.periodPendingIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pendente de confirmação
+                </p>
+              )}
               <p className="text-[11px] text-slate-400 font-bold mt-2">
-                Recursos transferidos pela gestão financeira
+                Repasses financeiros e entradas próprias do setor
               </p>
             </div>
 
             <div className="mt-4 pt-3 border-t border-emerald-50 flex items-center justify-between text-[11px]">
               <span className="text-slate-500 font-bold">
-                {periodMode === 'month' ? 'Todos os Meses:' : `Mês Atual (${currentMonthLabel}):`}
+                Todos os Meses (Acumulado):
               </span>
               <span className="font-extrabold text-slate-800 bg-slate-50 px-2 py-0.5 rounded-lg border border-slate-200/60">
-                R$ {(periodMode === 'month' ? stats.totalIncome : stats.monthlyIncome).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                R$ {stats.totalIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -419,34 +506,34 @@ export function NutritionFinance() {
               <div className="flex justify-between items-start mb-4">
                 <div className="p-3 bg-rose-50 rounded-2xl text-rose-600"><TrendingDown size={24} /></div>
                 <span className="px-2.5 py-1 bg-rose-50 text-rose-700 font-black text-[10px] rounded-lg uppercase tracking-wider">
-                  {periodMode === 'month' ? `${stats.monthlyExpenseCount} itens no mês` : `${stats.totalExpenseCount} itens no total`}
+                  {stats.periodExpenseCount} itens no período
                 </span>
               </div>
               <p className="text-slate-400 text-xs font-bold uppercase tracking-widest">
-                {periodMode === 'month' ? `Despesas Nutrição (${currentMonthLabel})` : 'Despesas Nutrição (Todos os Meses)'}
+                {selectedMonth === 'all' ? 'Despesas Nutrição (Todos os Meses)' : `Despesas Nutrição (${selectedMonthLabel})`}
               </p>
               <p className="text-3xl font-black text-slate-900 mt-1">
-                R$ {(periodMode === 'month' ? stats.monthlyExpense : stats.totalExpense).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                R$ {stats.periodTotalExpense.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </p>
-              {(periodMode === 'month' ? stats.monthlyExpenseMzn : stats.totalExpenseMzn) > 0 && (
+              {stats.periodTotalExpenseMzn > 0 && (
                 <p className="text-xs font-bold text-emerald-600 mt-1">
-                  ~ {(periodMode === 'month' ? stats.monthlyExpenseMzn : stats.totalExpenseMzn).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} MT em Meticais
+                  🇲🇿 ~ {stats.periodTotalExpenseMzn.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} MT em Meticais
                 </p>
               )}
               <p className="text-[11px] text-slate-400 font-bold mt-2">
-                {periodMode === 'month' 
-                  ? 'Custo fixo estrutural + despesas variáveis de ' + currentMonthLabel
-                  : 'Custos fixos recorrentes e gastos variáveis acumulados'}
+                Pagas: <strong className="text-rose-600">R$ {stats.periodPaidExpense.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                {stats.periodPendingExpense > 0 && (
+                  <> • Pendentes: <strong className="text-amber-600">R$ {stats.periodPendingExpense.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></>
+                )}
               </p>
             </div>
 
             <div className="mt-4 pt-3 border-t border-rose-50 flex items-center justify-between text-[11px]">
               <span className="text-slate-500 font-bold">
-                {periodMode === 'month' ? 'Todos os Meses (Acumulado):' : `Mês Atual (${currentMonthLabel}):`}
+                Todos os Meses (Pagas):
               </span>
               <span className="font-extrabold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-lg border border-rose-100">
-                R$ {(periodMode === 'month' ? stats.totalExpense : stats.monthlyExpense).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                {periodMode === 'month' && ` (${stats.totalExpenseCount} itens)`}
+                R$ {stats.totalExpense.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ({stats.totalExpenseCount} itens)
               </span>
             </div>
           </div>
@@ -458,33 +545,33 @@ export function NutritionFinance() {
                 <div className="p-3 bg-indigo-50 rounded-2xl text-indigo-600"><Wallet size={24} /></div>
                 <span className={cn(
                   "px-2.5 py-1 font-black text-[10px] rounded-lg uppercase tracking-wider",
-                  (periodMode === 'month' ? stats.monthlyBalance : stats.totalBalance) >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                  stats.periodBalance >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
                 )}>
-                  {(periodMode === 'month' ? stats.monthlyBalance : stats.totalBalance) >= 0 ? 'Superávit' : 'Déficit'}
+                  {stats.periodBalance >= 0 ? 'Superávit' : 'Déficit'}
                 </span>
               </div>
               <p className="text-slate-400 text-xs font-bold uppercase tracking-widest">
-                {periodMode === 'month' ? 'Saldo no Setor (Mês Atual)' : 'Saldo no Setor (Acumulado)'}
+                {selectedMonth === 'all' ? 'Saldo no Setor (Acumulado)' : `Em Caixa (${selectedMonthLabel})`}
               </p>
-              <p className={cn("text-3xl font-black mt-1", (periodMode === 'month' ? stats.monthlyBalance : stats.totalBalance) >= 0 ? "text-slate-900" : "text-rose-600")}>
-                R$ {(periodMode === 'month' ? stats.monthlyBalance : stats.totalBalance).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              <p className={cn("text-3xl font-black mt-1", stats.periodBalance >= 0 ? "text-slate-900" : "text-rose-600")}>
+                R$ {stats.periodBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </p>
               <p className="text-[11px] text-slate-400 font-bold mt-2">
-                Repasses recebidos menos despesas efetuadas
+                Entradas do período menos saídas pagas
               </p>
             </div>
 
             <div className="mt-4 pt-3 border-t border-slate-50 flex items-center justify-between text-[11px]">
               <span className="text-slate-500 font-bold">
-                {periodMode === 'month' ? 'Saldo Geral (Acumulado):' : `Saldo Mês (${currentMonthLabel}):`}
+                Saldo Geral (Todos os Meses):
               </span>
               <span className={cn(
                 "font-extrabold px-2 py-0.5 rounded-lg border",
-                (periodMode === 'month' ? stats.totalBalance : stats.monthlyBalance) >= 0 
+                stats.totalBalance >= 0 
                   ? "text-emerald-700 bg-emerald-50 border-emerald-100" 
                   : "text-rose-700 bg-rose-50 border-rose-100"
               )}>
-                R$ {(periodMode === 'month' ? stats.totalBalance : stats.monthlyBalance).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                R$ {stats.totalBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -543,7 +630,8 @@ export function NutritionFinance() {
             <MonthlyExpensesManager
               transactions={transactions}
               categories={categories}
-              totalIncome={periodMode === 'month' ? stats.monthlyIncome : stats.totalIncome}
+              totalIncome={stats.periodIncome}
+              externalSelectedMonth={selectedMonth}
               onSaveExpense={handleSaveExpense}
               onDeleteTransaction={handleDeleteTransaction}
               onToggleStatus={handleToggleStatus}
@@ -553,17 +641,170 @@ export function NutritionFinance() {
             />
           ) : activeTab === 'transactions' ? (
             <div>
-              <div className="p-8 border-b border-slate-100 bg-slate-50/30 flex justify-between">
-                <div className="relative w-full max-w-md">
-                  <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                  <input 
-                    type="text" 
-                    placeholder="Buscar transações..." 
-                    className="w-full pl-14 pr-6 py-4 bg-white border-2 border-slate-100 rounded-2xl focus:ring-4 focus:ring-emerald-50 focus:border-emerald-200"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                  />
+              {/* Barra de Busca, Filtro de Tipo e Resumo do Extrato */}
+              <div className="p-6 sm:p-8 border-b border-slate-100 bg-slate-50/40 space-y-5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="relative w-full lg:max-w-md">
+                    <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+                    <input 
+                      type="text" 
+                      placeholder="Buscar transações..." 
+                      className="w-full pl-14 pr-6 py-3.5 bg-white border-2 border-slate-100 rounded-2xl focus:ring-4 focus:ring-emerald-50 focus:border-emerald-200 text-sm"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { id: 'all', label: 'Todas' },
+                      { id: 'income', label: 'Entradas' },
+                      { id: 'expense', label: 'Saídas' }
+                    ].map(btn => (
+                      <button
+                        key={btn.id}
+                        type="button"
+                        onClick={() => setFilterType(btn.id as 'all' | 'income' | 'expense')}
+                        className={cn(
+                          "px-4 py-2 rounded-xl text-xs font-black transition-all border",
+                          filterType === btn.id
+                            ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                        )}
+                      >
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+
+                {/* Resumo do Período Selecionado */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="bg-white p-3.5 rounded-2xl border border-emerald-100">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 block">
+                      Entradas ({selectedMonthLabel})
+                    </span>
+                    <span className="text-base font-black text-emerald-950 mt-0.5 block">
+                      R$ {stats.periodIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </span>
+                    {stats.periodIncomeMzn > 0 && (
+                      <span className="text-[10px] font-bold text-emerald-600 block">
+                        🇲🇿 {stats.periodIncomeMzn.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} MT
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="bg-white p-3.5 rounded-2xl border border-rose-100">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-rose-700 block">
+                      Saídas Pagas
+                    </span>
+                    <span className="text-base font-black text-rose-950 mt-0.5 block">
+                      R$ {stats.periodPaidExpense.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </span>
+                    {stats.periodPaidExpenseMzn > 0 && (
+                      <span className="text-[10px] font-bold text-emerald-600 block">
+                        🇲🇿 {stats.periodPaidExpenseMzn.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} MT
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="bg-white p-3.5 rounded-2xl border border-amber-100">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 block">
+                      Despesas Pendentes
+                    </span>
+                    <span className="text-base font-black text-amber-900 mt-0.5 block">
+                      R$ {stats.periodPendingExpense.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-900 text-white p-3.5 rounded-2xl border border-slate-800">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-300 block">
+                      Em Caixa no Período
+                    </span>
+                    <span className={cn(
+                      "text-base font-black mt-0.5 block",
+                      stats.periodBalance >= 0 ? "text-emerald-400" : "text-rose-300"
+                    )}>
+                      R$ {stats.periodBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Resumo Mensal (Todos os Meses) */}
+                {stats.monthlyBreakdown.length > 0 && (
+                  <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+                    <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between">
+                      <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                        <Calendar size={14} className="text-emerald-600" />
+                        Entradas e Saídas por Mês (Clique no mês para filtrar)
+                      </span>
+                      {selectedMonth !== 'all' && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedMonth('all')}
+                          className="text-[11px] font-black text-emerald-700 hover:text-emerald-900"
+                        >
+                          Ver Todos os Meses
+                        </button>
+                      )}
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                            <th className="px-4 py-2.5">Mês</th>
+                            <th className="px-4 py-2.5 text-right">Entradas</th>
+                            <th className="px-4 py-2.5 text-right">Saídas Pagas</th>
+                            <th className="px-4 py-2.5 text-right">Pendentes</th>
+                            <th className="px-4 py-2.5 text-right">Saldo do Mês</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {stats.monthlyBreakdown.map(m => {
+                            const isCurrent = selectedMonth === m.monthKey;
+                            return (
+                              <tr
+                                key={m.monthKey}
+                                onClick={() => setSelectedMonth(isCurrent ? 'all' : m.monthKey)}
+                                className={cn(
+                                  "cursor-pointer transition-colors",
+                                  isCurrent ? "bg-emerald-50/70 font-bold" : "hover:bg-slate-50"
+                                )}
+                              >
+                                <td className="px-4 py-2.5 font-black text-slate-900">{m.monthLabel}</td>
+                                <td className="px-4 py-2.5 text-right font-bold text-emerald-700">
+                                  R$ {m.income.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                  {m.incomeMzn > 0 && (
+                                    <span className="block text-[10px] text-emerald-600">
+                                      ({m.incomeMzn.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} MT)
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-bold text-rose-600">
+                                  R$ {m.paidExpense.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                  {m.paidExpenseMzn > 0 && (
+                                    <span className="block text-[10px] text-slate-500">
+                                      ({m.paidExpenseMzn.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} MT)
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-bold text-amber-600">
+                                  R$ {m.pendingExpense.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </td>
+                                <td className={cn(
+                                  "px-4 py-2.5 text-right font-black",
+                                  m.balance >= 0 ? "text-slate-900" : "text-rose-600"
+                                )}>
+                                  R$ {m.balance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
               
               <div className="overflow-x-auto">

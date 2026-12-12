@@ -395,7 +395,7 @@ export function Accountability2026() {
     : config.thankYouMessage;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900">
+    <div className="min-h-screen bg-white flex flex-col font-gotham-regular text-slate-800 antialiased selection:bg-[#F49853] selection:text-white">
       <SEO
         title={tr('Prestação de Contas 2026 | YAH Hope', '2026 Accountability Report | YAH Hope')}
         description={tr(
@@ -404,77 +404,109 @@ export function Accountability2026() {
         )}
       />
 
-      {/* TOP BAR INSTITUCIONAL */}
-      <header className="bg-slate-900 text-white border-b border-white/10 sticky top-0 z-40 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between gap-4">
-          <Link to="https://yahhope.com" className="flex items-center gap-3 group">
+      {/* TOP BAR INSTITUCIONAL (Padrão Página Inicial) */}
+      <header className="bg-white/95 border-b border-orange-100/80 sticky top-0 z-40 backdrop-blur-md shadow-2xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-4">
+          <a href="https://yahhope.com" className="flex items-center gap-3 group">
             <img
               src="/logo_header.png"
               alt="YAH Hope"
-              className="h-9 w-auto object-contain brightness-0 invert"
+              className="h-9 sm:h-10 w-auto object-contain"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.display = 'none';
               }}
             />
             <div>
-              <span className="font-black text-base tracking-tight block leading-none">YAH HOPE</span>
-              <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-widest block mt-0.5">
+              <span className="font-heading font-black text-base tracking-tight text-slate-900 block leading-none">
+                YAH HOPE
+              </span>
+              <span className="text-[10px] text-[#F49853] font-gotham-bold uppercase tracking-widest block mt-0.5">
                 {ACCOUNTABILITY_2026_DOMAIN}
               </span>
             </div>
-          </Link>
+          </a>
 
           <div className="flex items-center gap-2.5">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-              <ShieldCheck size={14} />
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-gotham-bold bg-orange-50 text-[#C2580E] border border-orange-200/80">
+              <ShieldCheck size={14} className="text-[#F49853]" />
               {tr('Transparência 2026', '2026 Transparency')}
             </span>
             <a
               href="https://yahhope.com"
-              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="px-4 py-2 rounded-xl bg-[#F49853] hover:bg-[#e0853d] text-white text-xs font-gotham-bold flex items-center gap-1.5 transition-all shadow-sm shadow-orange-500/20"
             >
               {tr('Site Oficial', 'Official Site')} <ExternalLink size={13} />
             </a>
-            <LanguageSwitcher theme="dark" />
+            <LanguageSwitcher theme="light" />
           </div>
         </div>
       </header>
 
-      {/* HERO DE BOAS-VINDAS (CARTÃO DE AGRADECIMENTO & QR CODE) */}
-      <section className="relative bg-slate-900 text-white py-14 sm:py-20 overflow-hidden">
-        <img
-          src="/prestacao_2026_hero.jpg"
-          alt={tr('Comunidade atendida pela YAH Hope', 'Community served by YAH Hope')}
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-45"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/75 via-slate-900/65 to-slate-900/90 pointer-events-none" />
-        <div className="absolute -top-24 -right-24 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-[#F49853]/10 rounded-full blur-3xl pointer-events-none" />
+      {/* HERO DE BOAS-VINDAS (Identidade Visual YAH Hope da Página Inicial) */}
+      <section className="relative overflow-hidden bg-[#F49853] text-white pt-12 pb-28 sm:pt-16 sm:pb-36">
+        {/* Photographic Background with YAH Hope Brand Orange Filter */}
+        <div className="absolute inset-0 z-0">
+          <img
+            src="/prestacao_2026_hero.jpg"
+            alt={tr('Comunidade atendida pela YAH Hope', 'Community served by YAH Hope')}
+            className="w-full h-full object-cover object-center filter contrast-115 brightness-95"
+          />
+          <div className="absolute inset-0 bg-[#F49853] mix-blend-color opacity-90" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#C2580E]/90 via-[#F49853]/80 to-[#F49853]/60" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#A74404]/75 via-transparent to-black/15" />
+          <div
+            className="absolute inset-0 opacity-20 pointer-events-none"
+            style={{
+              backgroundImage: 'url("https://hope.yahchurch.com/wp-content/uploads/2025/09/Pattern-1.png")',
+              backgroundRepeat: 'repeat',
+              backgroundSize: '360px'
+            }}
+          />
+        </div>
+
+        {/* Concentric Animated Dashed Circles (`circle-effect` igual à Home) */}
+        <div className="circle-effect" data-position="center">
+          <div className="circle-effect-circle">
+            <svg viewBox="0 0 1450 1450" className="w-full h-full">
+              <circle cx="725" cy="725" r="720" fill="none" stroke="#FFFFFF" strokeWidth="1.5" strokeDasharray="4,10" opacity="0.35" />
+            </svg>
+          </div>
+          <div className="circle-effect-circle">
+            <svg viewBox="0 0 1450 1450" className="w-full h-full">
+              <circle cx="725" cy="725" r="720" fill="none" stroke="#EBC878" strokeWidth="1.5" strokeDasharray="6,12" opacity="0.35" />
+            </svg>
+          </div>
+          <div className="circle-effect-circle">
+            <svg viewBox="0 0 1450 1450" className="w-full h-full">
+              <circle cx="725" cy="725" r="720" fill="none" stroke="#FFFFFF" strokeWidth="1" strokeDasharray="3,8" opacity="0.25" />
+            </svg>
+          </div>
+        </div>
 
         <div className="max-w-5xl mx-auto px-4 sm:px-6 relative z-10 text-center space-y-5">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/15 text-amber-300 text-xs font-black uppercase tracking-wider">
-            <Heart size={14} className="text-[#F49853] fill-[#F49853]" />
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/15 border border-white/25 text-[#FFE8B3] text-xs font-gotham-bold uppercase tracking-wider backdrop-blur-xs">
+            <Heart size={14} className="text-[#FFE8B3] fill-[#FFE8B3]" />
             {tr('Portal Oficial de Prestação de Contas • Exercício 2026', 'Official Accountability Portal • Fiscal Year 2026')}
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight max-w-3xl mx-auto">
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-heading font-black tracking-tight leading-[1.08] max-w-3xl mx-auto text-white drop-shadow-md">
             {displayTitle}
           </h1>
 
-          <p className="text-slate-300 text-sm sm:text-lg max-w-2xl mx-auto font-medium leading-relaxed">
+          <p className="text-white/95 text-sm sm:text-lg max-w-2xl mx-auto font-gotham-regular leading-relaxed drop-shadow-xs">
             {displaySubtitle}
           </p>
 
           {/* Mensagem Especial do Cartão de Agradecimento */}
-          <div className="max-w-2xl mx-auto mt-6 bg-white/5 border border-white/10 rounded-3xl p-5 sm:p-6 text-left flex items-start gap-4 backdrop-blur-xs">
-            <div className="p-3 rounded-2xl bg-[#F49853]/20 text-[#F49853] shrink-0 mt-0.5">
+          <div className="max-w-2xl mx-auto mt-6 bg-white/15 border border-white/25 rounded-3xl p-5 sm:p-6 text-left flex items-start gap-4 backdrop-blur-md shadow-xl shadow-black/10">
+            <div className="p-3 rounded-2xl bg-white/20 text-[#FFE8B3] shrink-0 mt-0.5">
               <QrCode size={22} />
             </div>
             <div>
-              <span className="text-[11px] font-black uppercase tracking-wider text-amber-300 block mb-1">
+              <span className="text-[11px] font-gotham-bold uppercase tracking-wider text-[#FFE8B3] block mb-1">
                 {tr('Você veio pelo Cartão de Agradecimento?', 'Did you arrive via the Thank-You Card?')}
               </span>
-              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-medium">
+              <p className="text-xs sm:text-sm text-white/95 leading-relaxed font-gotham-regular">
                 {displayThankYouMessage}
               </p>
             </div>
@@ -482,25 +514,25 @@ export function Accountability2026() {
         </div>
       </section>
 
-      {/* CONTEÚDO PRINCIPAL */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 -mt-8 pb-20 space-y-10 relative z-20">
+      {/* CONTEÚDO PRINCIPAL (Sobreposição igual aos cards da Home) */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 -mt-16 sm:-mt-20 pb-20 space-y-10 relative z-20">
         {/* AVISO QUANDO AINDA EM ESTRUTURAÇÃO */}
         {!showNumbers && (
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-amber-200 shadow-xl shadow-slate-900/5 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-orange-200 shadow-2xl shadow-orange-950/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-orange-50 text-[#F49853] border border-orange-100 flex items-center justify-center shrink-0">
                 <Clock size={24} />
               </div>
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-gotham-bold uppercase tracking-wider bg-orange-50 text-[#C2580E] border border-orange-200">
                     {tr(`Caminho Oficial Registrado • ${ACCOUNTABILITY_2026_DOMAIN}`, `Official Registered Domain • ${ACCOUNTABILITY_2026_DOMAIN}`)}
                   </span>
                 </div>
-                <h2 className="text-lg sm:text-xl font-black text-slate-900">
+                <h2 className="text-lg sm:text-xl font-heading font-black text-slate-900">
                   {tr('Demonstrativo Financeiro 2026 em Fase de Consolidação', '2026 Financial Statement Under Consolidation')}
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl">
+                <p className="text-xs sm:text-sm text-slate-600 font-gotham-light leading-relaxed max-w-2xl">
                   {tr(
                     `Este endereço oficial (${ACCOUNTABILITY_2026_DOMAIN}) já está ativo para os cartões de agradecimento da YAH Hope. Os relatórios detalhados de entradas, saídas, posição de caixa e execução de cada projeto são atualizados periodicamente pela nossa equipe financeira abaixo.`,
                     `This official address (${ACCOUNTABILITY_2026_DOMAIN}) is now active for YAH Hope thank-you cards. Detailed reports on income, expenses, cash balance, and project execution are updated periodically by our finance team below.`
@@ -511,28 +543,29 @@ export function Accountability2026() {
 
             <a
               href="https://yahhope.com/portal/login"
-              className="px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black flex items-center gap-2 shrink-0 transition-all"
+              className="px-5 py-3 rounded-2xl bg-[#F49853] hover:bg-[#e0853d] text-white text-xs font-gotham-bold flex items-center gap-2 shrink-0 transition-all shadow-md shadow-orange-500/20"
             >
               {tr('Acessar Portal do Apoiador', 'Access Supporter Portal')} <ArrowUpRight size={15} />
             </a>
           </div>
         )}
 
-        {/* CARTA DE AGRADECIMENTO & RETROSPECTIVA 2026 (ANTES DOS VALORES) */}
-        <section className="bg-white rounded-[2.5rem] p-6 sm:p-10 border border-slate-200/80 shadow-xl shadow-slate-900/5 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200">
-            <Heart size={13} className="text-rose-500 fill-rose-500" />
+        {/* CARTA DE AGRADECIMENTO & RETROSPECTIVA 2026 */}
+        <section className="bg-white rounded-3xl p-6 sm:p-10 border border-orange-100 shadow-2xl shadow-orange-950/5 space-y-4">
+          <div className="w-10 h-1 rounded-full bg-[#F49853]" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-gotham-bold uppercase tracking-wider bg-orange-50 text-[#C2580E] border border-orange-200/80">
+            <Heart size={13} className="text-[#F49853] fill-[#F49853]" />
             {tr('Gratidão • Retrospectiva 2026', 'Gratitude • 2026 Year in Review')}
           </div>
 
-          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-heading font-black text-slate-900 tracking-tight">
             {tr(
               'Obrigado por caminhar conosco e transformar 2026 em um ano de esperança real',
               'Thank you for walking with us and turning 2026 into a year of real hope'
             )}
           </h2>
 
-          <div className="space-y-3 text-sm sm:text-base text-slate-600 leading-relaxed max-w-4xl">
+          <div className="space-y-3 text-sm sm:text-base text-slate-600 font-gotham-light leading-relaxed max-w-4xl">
             <p>
               {tr(
                 '2026 foi um ano de consolidação, fé prática e cuidado diário. Cada recurso confiado à YAH Hope — por meio de padrinhos, mantenedores mensais e doações pontuais — se transformou em alimento na mesa, acompanhamento nutricional na Casa Nutri, visitas às famílias e suporte contínuo em Moçambique.',
@@ -550,24 +583,24 @@ export function Accountability2026() {
 
         {/* SELETOR DE PERÍODO QUANDO PUBLICADO */}
         {showNumbers && (
-          <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-sm">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-[#FFFBF7] p-4 sm:p-5 rounded-3xl border border-orange-100 shadow-sm">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-orange-50 text-[#F49853] border border-orange-100">
                 <FileCheck2 size={18} />
               </div>
               <div>
-                <h2 className="text-sm font-black text-slate-900">{tr('Balancete de Transparência em Tempo Real', 'Real-Time Transparency Balance Sheet')}</h2>
-                <p className="text-xs text-slate-500">{tr('Dados sincronizados diretamente com a Central Financeira YAH Hope', 'Data synced directly with the YAH Hope Finance Hub')}</p>
+                <h2 className="text-sm font-heading font-black text-slate-900">{tr('Balancete de Transparência em Tempo Real', 'Real-Time Transparency Balance Sheet')}</h2>
+                <p className="text-xs text-slate-500 font-gotham-light">{tr('Dados sincronizados diretamente com a Central Financeira YAH Hope', 'Data synced directly with the YAH Hope Finance Hub')}</p>
               </div>
             </div>
 
-            <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200">
+            <div className="flex items-center bg-white p-1 rounded-2xl border border-orange-100 shadow-2xs">
               <button
                 type="button"
                 onClick={() => setSelectedYear('2026')}
                 className={cn(
-                  'px-4 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer',
-                  selectedYear === '2026' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
+                  'px-4 py-1.5 rounded-xl text-xs font-gotham-bold transition-all cursor-pointer',
+                  selectedYear === '2026' ? 'bg-[#F49853] text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
                 )}
               >
                 {tr('Exercício 2026', 'Fiscal Year 2026')}
@@ -576,8 +609,8 @@ export function Accountability2026() {
                 type="button"
                 onClick={() => setSelectedYear('all')}
                 className={cn(
-                  'px-4 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer',
-                  selectedYear === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
+                  'px-4 py-1.5 rounded-xl text-xs font-gotham-bold transition-all cursor-pointer',
+                  selectedYear === 'all' ? 'bg-[#F49853] text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
                 )}
               >
                 {tr('Histórico Completo', 'Full History')}
@@ -586,38 +619,38 @@ export function Accountability2026() {
           </div>
         )}
 
-        {/* OS 4 PILARES DA PRESTAÇÃO DE CONTAS: ENTRADA, SAÍDA, CAIXA, PROJETOS */}
+        {/* OS 3 PILARES DA PRESTAÇÃO DE CONTAS: ENTRADA, SAÍDA, CAIXA */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* PILAR 1: NOSSA ENTRADA */}
-          <div className="bg-white p-6 sm:p-7 rounded-3xl border border-emerald-100 shadow-lg shadow-emerald-500/5 flex flex-col justify-between">
+          <div className="bg-[#FFFBF7] p-6 sm:p-7 rounded-3xl border border-emerald-200/70 shadow-lg hover:shadow-xl transition-all flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-4">
                 <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl">
                   <TrendingUp size={24} />
                 </div>
-                <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
+                <span className="px-3 py-1 rounded-full text-[10px] font-gotham-bold uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
                   {tr('1. Nossa Entrada', '1. Our Income')}
                 </span>
               </div>
 
-              <p className="text-xs font-black uppercase tracking-wider text-slate-400">
+              <p className="text-xs font-gotham-bold uppercase tracking-wider text-slate-400">
                 {tr('Total Arrecadado (Doações & Apoios)', 'Total Raised (Donations & Support)')}
               </p>
 
               {showNumbers ? (
-                <p className="text-3xl font-black text-slate-900 mt-1">
+                <p className="text-3xl font-heading font-black text-slate-900 mt-1">
                   R$ {summary.totalIncome.toLocaleString(isEn ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2 })}
                 </p>
               ) : (
                 <div className="mt-2">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-black text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-gotham-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
                     <Clock size={14} /> {tr('Em consolidação contábil 2026', 'Under 2026 accounting consolidation')}
                   </span>
                 </div>
               )}
             </div>
 
-            <div className="mt-6 pt-4 border-t border-slate-100 space-y-2 text-xs">
+            <div className="mt-6 pt-4 border-t border-slate-200/60 space-y-2 text-xs">
               <div className="flex items-center justify-between text-slate-600">
                 <span className="flex items-center gap-1.5 font-bold">
                   <Heart size={12} className="text-rose-500 fill-rose-500" /> {tr('Padrinhos (Cotas):', 'Sponsors (Shares):')}
@@ -652,35 +685,35 @@ export function Accountability2026() {
           </div>
 
           {/* PILAR 2: NOSSA SAÍDA */}
-          <div className="bg-white p-6 sm:p-7 rounded-3xl border border-rose-100 shadow-lg shadow-rose-500/5 flex flex-col justify-between">
+          <div className="bg-[#FFFBF7] p-6 sm:p-7 rounded-3xl border border-rose-200/70 shadow-lg hover:shadow-xl transition-all flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-4">
                 <div className="p-3 bg-rose-50 text-rose-600 rounded-2xl">
                   <TrendingDown size={24} />
                 </div>
-                <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-50 text-rose-800 border border-rose-200">
+                <span className="px-3 py-1 rounded-full text-[10px] font-gotham-bold uppercase tracking-wider bg-rose-50 text-rose-800 border border-rose-200">
                   {tr('2. Nossa Saída', '2. Our Expenses')}
                 </span>
               </div>
 
-              <p className="text-xs font-black uppercase tracking-wider text-slate-400">
+              <p className="text-xs font-gotham-bold uppercase tracking-wider text-slate-400">
                 {tr('Custos & Investimento Social Executado', 'Costs & Social Investment Executed')}
               </p>
 
               {showNumbers ? (
-                <p className="text-3xl font-black text-rose-600 mt-1">
+                <p className="text-3xl font-heading font-black text-rose-600 mt-1">
                   R$ {summary.totalExpense.toLocaleString(isEn ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2 })}
                 </p>
               ) : (
                 <div className="mt-2">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-black text-rose-700 bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-200">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-gotham-bold text-rose-700 bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-200">
                     <Clock size={14} /> {tr('Em consolidação contábil 2026', 'Under 2026 accounting consolidation')}
                   </span>
                 </div>
               )}
             </div>
 
-            <div className="mt-6 pt-4 border-t border-slate-100 space-y-2 text-xs">
+            <div className="mt-6 pt-4 border-t border-slate-200/60 space-y-2 text-xs">
               <div className="flex items-center justify-between text-slate-600">
                 <span className="font-bold">{tr('Repassado aos Projetos:', 'Transferred to Projects:')}</span>
                 <strong className="text-slate-900">
@@ -696,37 +729,37 @@ export function Accountability2026() {
             </div>
           </div>
 
-          {/* PILAR 3: QUANTO TEMOS EM CAIXA */}
-          <div className="bg-slate-900 p-6 sm:p-7 rounded-3xl text-white shadow-xl flex flex-col justify-between relative overflow-hidden">
+          {/* PILAR 3: QUANTO TEMOS EM CAIXA (Padrão Laranja YAH Hope) */}
+          <div className="bg-gradient-to-br from-[#F49853] via-[#e6833c] to-[#C2580E] p-6 sm:p-7 rounded-3xl text-white shadow-xl shadow-orange-500/20 flex flex-col justify-between relative overflow-hidden">
             <div className="relative z-10">
               <div className="flex items-center justify-between mb-4">
-                <div className="p-3 bg-white/10 text-emerald-400 rounded-2xl">
+                <div className="p-3 bg-white/20 text-[#FFE8B3] rounded-2xl">
                   <Wallet size={24} />
                 </div>
-                <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                <span className="px-3 py-1 rounded-full text-[10px] font-gotham-bold uppercase tracking-wider bg-white/20 text-[#FFE8B3] border border-white/25">
                   {tr('3. Quanto Temos em Caixa', '3. Cash Balance')}
                 </span>
               </div>
 
-              <p className="text-xs font-black uppercase tracking-wider text-slate-400">
+              <p className="text-xs font-gotham-bold uppercase tracking-wider text-white/85">
                 {tr('Saldo Total Consolidado em Caixa', 'Total Consolidated Cash Balance')}
               </p>
 
               {showNumbers ? (
-                <p className="text-3xl font-black text-white mt-1">
+                <p className="text-3xl font-heading font-black text-white mt-1 drop-shadow-xs">
                   R$ {summary.consolidatedCash.toLocaleString(isEn ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2 })}
                 </p>
               ) : (
                 <div className="mt-2">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-black text-emerald-300 bg-white/10 px-3 py-1.5 rounded-xl border border-white/15">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-gotham-bold text-[#FFE8B3] bg-white/15 px-3 py-1.5 rounded-xl border border-white/25">
                     <Clock size={14} /> {tr('Em consolidação contábil 2026', 'Under 2026 accounting consolidation')}
                   </span>
                 </div>
               )}
             </div>
 
-            <div className="mt-6 pt-4 border-t border-white/10 space-y-2 text-xs relative z-10">
-              <div className="flex items-center justify-between text-slate-300">
+            <div className="mt-6 pt-4 border-t border-white/20 space-y-2 text-xs relative z-10">
+              <div className="flex items-center justify-between text-white/90">
                 <span className="font-medium">{tr('Caixa Central Livre:', 'Unrestricted Central Cash:')}</span>
                 <strong className="text-white">
                   {showNumbers
@@ -734,9 +767,9 @@ export function Accountability2026() {
                     : tr('Reserva Institucional', 'Institutional Reserve')}
                 </strong>
               </div>
-              <div className="flex items-center justify-between text-slate-300">
+              <div className="flex items-center justify-between text-white/90">
                 <span className="font-medium">{tr('Saldo Alocado nos Projetos:', 'Allocated Project Balance:')}</span>
-                <strong className="text-emerald-400">
+                <strong className="text-[#FFE8B3]">
                   {showNumbers
                     ? `R$ ${summary.projectsCash.toLocaleString(isEn ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2 })}`
                     : tr('Fundo de Execução', 'Execution Fund')}
@@ -747,16 +780,16 @@ export function Accountability2026() {
         </div>
 
         {/* PILAR 4: CADA PROJETO EXECUTADO */}
-        <section className="bg-white rounded-[2.5rem] p-6 sm:p-10 border border-slate-200/80 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-6">
+        <section className="bg-white rounded-3xl p-6 sm:p-10 border border-orange-100 shadow-xl shadow-orange-950/5 space-y-6 relative overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-orange-100 pb-6 relative z-10">
             <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 mb-2">
-                <Layers size={12} /> {tr('4. Projetos Executados', '4. Executed Projects')}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-gotham-bold uppercase tracking-wider bg-orange-50 text-[#C2580E] border border-orange-200/80 mb-2">
+                <Layers size={12} className="text-[#F49853]" /> {tr('4. Projetos Executados', '4. Executed Projects')}
               </span>
-              <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-heading font-black text-slate-900 tracking-tight">
                 {tr('Cada Projeto Executado pela YAH Hope', 'Every Project Executed by YAH Hope')}
               </h2>
-              <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
+              <p className="text-xs sm:text-sm text-slate-500 font-gotham-light mt-1">
                 {tr(
                   'Veja para onde os recursos são direcionados e o impacto gerado em cada frente de atuação.',
                   'See where resources are directed and the impact generated across each area of action.'
@@ -765,15 +798,15 @@ export function Accountability2026() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative z-10">
             {summary.executedProjects.map((proj) => {
               const isNutri = proj.id === 'nutrition';
               return (
                 <div
                   key={proj.id}
                   className={cn(
-                    'rounded-3xl p-6 border-2 flex flex-col justify-between transition-all',
-                    isNutri ? 'border-emerald-200/80 bg-emerald-50/20' : 'border-slate-200/80 bg-slate-50/40'
+                    'rounded-3xl p-6 border flex flex-col justify-between transition-all hover:shadow-lg',
+                    isNutri ? 'border-emerald-200/80 bg-[#FFFBF7]' : 'border-orange-100 bg-[#FFFBF7]'
                   )}
                 >
                   <div>
@@ -782,43 +815,43 @@ export function Accountability2026() {
                         <div
                           className={cn(
                             'w-12 h-12 rounded-2xl flex items-center justify-center shrink-0',
-                            isNutri ? 'bg-emerald-100 text-emerald-700' : 'bg-indigo-100 text-indigo-700'
+                            isNutri ? 'bg-emerald-100 text-emerald-700' : 'bg-orange-100 text-[#C2580E]'
                           )}
                         >
                           <Building2 size={22} />
                         </div>
                         <div>
-                          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                          <span className="text-[10px] font-gotham-bold uppercase tracking-wider text-[#F49853] block">
                             {proj.category}
                           </span>
-                          <h3 className="text-base sm:text-lg font-black text-slate-900">{proj.name}</h3>
+                          <h3 className="text-base sm:text-lg font-heading font-black text-slate-900">{proj.name}</h3>
                         </div>
                       </div>
 
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 shrink-0">
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-gotham-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 shrink-0">
                         ✓ {proj.status}
                       </span>
                     </div>
 
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-5">{proj.description}</p>
+                    <p className="text-xs sm:text-sm text-slate-600 font-gotham-light leading-relaxed mb-5">{proj.description}</p>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-4 border border-slate-200/70 grid grid-cols-2 gap-4">
+                  <div className="bg-white rounded-2xl p-4 border border-orange-100 grid grid-cols-2 gap-4">
                     <div>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                      <span className="text-[10px] font-gotham-bold uppercase tracking-wider text-slate-400 block">
                         {tr('Recursos Repassados', 'Transferred Funds')}
                       </span>
-                      <span className="text-sm sm:text-base font-black text-emerald-700 mt-0.5 block">
+                      <span className="text-sm sm:text-base font-heading font-black text-emerald-700 mt-0.5 block">
                         {showNumbers
                           ? `R$ ${proj.repassedAmt.toLocaleString(isEn ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2 })}`
                           : tr('Em consolidação', 'Consolidating')}
                       </span>
                     </div>
-                    <div className="border-l border-slate-100 pl-4">
-                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                    <div className="border-l border-orange-100 pl-4">
+                      <span className="text-[10px] font-gotham-bold uppercase tracking-wider text-slate-400 block">
                         {tr('Despesas Executadas', 'Executed Expenses')}
                       </span>
-                      <span className="text-sm sm:text-base font-black text-slate-900 mt-0.5 block">
+                      <span className="text-sm sm:text-base font-heading font-black text-slate-900 mt-0.5 block">
                         {showNumbers
                           ? `R$ ${proj.spentAmt.toLocaleString(isEn ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2 })}`
                           : tr('Em consolidação', 'Consolidating')}
@@ -832,19 +865,19 @@ export function Accountability2026() {
         </section>
 
         {/* VISÃO 2027 & NOSSAS METAS (APÓS OS VALORES) */}
-        <section className="bg-gradient-to-br from-emerald-50/80 via-white to-indigo-50/60 rounded-[2.5rem] p-6 sm:p-10 border border-emerald-200/70 shadow-sm space-y-6">
+        <section className="bg-gradient-to-br from-orange-50/80 via-[#FFFBF7] to-amber-50/60 rounded-3xl p-6 sm:p-10 border border-orange-200/70 shadow-sm space-y-6">
           <div className="space-y-2 max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
-              <Target size={13} />
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-gotham-bold uppercase tracking-wider bg-orange-100 text-[#C2580E] border border-orange-200">
+              <Target size={13} className="text-[#F49853]" />
               {tr('Olhando para 2027 • Nossas Metas', 'Looking Ahead to 2027 • Our Goals')}
             </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-heading font-black text-slate-900 tracking-tight">
               {tr(
                 'O próximo capítulo: mais crianças nutridas, mais previsibilidade e impacto duradouro',
                 'The next chapter: more nourished children, greater predictability, and lasting impact'
               )}
             </h2>
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+            <p className="text-sm sm:text-base text-slate-600 font-gotham-light leading-relaxed">
               {tr(
                 'Entramos em 2027 com a base financeira organizada e o compromisso de ampliar nossa capacidade de atendimento sem abrir mão da transparência e da boa mordomia de cada centavo.',
                 'We enter 2027 with an organized financial foundation and the commitment to expand our care capacity without compromising transparency and faithful stewardship of every cent.'
@@ -853,14 +886,15 @@ export function Accountability2026() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700 block">
+            <div className="bg-white rounded-3xl p-6 border border-orange-100 shadow-xs space-y-2">
+              <div className="w-8 h-1 rounded-full bg-emerald-500 mb-2" />
+              <span className="text-[11px] font-gotham-bold uppercase tracking-wider text-emerald-700 block">
                 {tr('Meta 01 • Nutrição & Saúde', 'Goal 01 • Nutrition & Health')}
               </span>
-              <h3 className="text-base font-black text-slate-900">
+              <h3 className="text-base font-heading font-black text-slate-900">
                 {tr('Expandir o alcance da Casa Nutri', 'Expand Casa Nutri’s reach')}
               </h3>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 font-gotham-light leading-relaxed">
                 {tr(
                   'Aumentar o número de crianças e famílias acompanhadas regularmente em Moçambique, garantindo suplementação, alimentação e monitoramento clínico contínuo.',
                   'Increase the number of children and families regularly cared for in Mozambique, ensuring supplementation, food security, and ongoing clinical monitoring.'
@@ -868,14 +902,15 @@ export function Accountability2026() {
               </p>
             </div>
 
-            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-indigo-700 block">
+            <div className="bg-white rounded-3xl p-6 border border-orange-100 shadow-xs space-y-2">
+              <div className="w-8 h-1 rounded-full bg-[#F49853] mb-2" />
+              <span className="text-[11px] font-gotham-bold uppercase tracking-wider text-[#C2580E] block">
                 {tr('Meta 02 • Sustentabilidade', 'Goal 02 • Sustainability')}
               </span>
-              <h3 className="text-base font-black text-slate-900">
+              <h3 className="text-base font-heading font-black text-slate-900">
                 {tr('Fortalecer a base de Padrinhos e Mantenedores', 'Strengthen Sponsors & Monthly Supporters')}
               </h3>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 font-gotham-light leading-relaxed">
                 {tr(
                   'Crescer nossa rede de apoio recorrente para cobrir 100% dos custos fixos mensais dos projetos com previsibilidade e segurança operacional.',
                   'Grow our recurring support network to cover 100% of monthly fixed project costs with predictability and operational stability.'
@@ -883,14 +918,15 @@ export function Accountability2026() {
               </p>
             </div>
 
-            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-amber-700 block">
+            <div className="bg-white rounded-3xl p-6 border border-orange-100 shadow-xs space-y-2">
+              <div className="w-8 h-1 rounded-full bg-amber-500 mb-2" />
+              <span className="text-[11px] font-gotham-bold uppercase tracking-wider text-amber-700 block">
                 {tr('Meta 03 • Transparência & Futuro', 'Goal 03 • Transparency & Future')}
               </span>
-              <h3 className="text-base font-black text-slate-900">
+              <h3 className="text-base font-heading font-black text-slate-900">
                 {tr('Consolidar novos projetos e relatórios contínuos', 'Consolidate new projects & continuous reporting')}
               </h3>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 font-gotham-light leading-relaxed">
                 {tr(
                   'Manter a prestação de contas aberta em tempo real ao longo de todo o ano de 2027 e estruturar novas frentes de educação e desenvolvimento comunitário.',
                   'Keep real-time accountability open throughout 2027 and structure new education and community development initiatives.'
@@ -900,34 +936,42 @@ export function Accountability2026() {
           </div>
         </section>
 
-        {/* RODAPÉ DE COMPROMISSO E INTEGRIDADE */}
-        <section className="bg-slate-900 rounded-3xl p-8 sm:p-10 text-white flex flex-col lg:flex-row items-center justify-between gap-6">
-          <div className="space-y-2 text-center lg:text-left max-w-xl">
-            <div className="inline-flex items-center gap-2 text-emerald-400 text-xs font-black uppercase tracking-wider">
+        {/* RODAPÉ DE COMPROMISSO E INTEGRIDADE (Padrão Laranja YAH Hope) */}
+        <section className="relative overflow-hidden bg-gradient-to-r from-[#C2580E] via-[#F49853] to-[#e0853d] rounded-3xl p-8 sm:p-10 text-white flex flex-col lg:flex-row items-center justify-between gap-6 shadow-xl shadow-orange-500/20">
+          <div
+            className="absolute inset-0 opacity-15 pointer-events-none"
+            style={{
+              backgroundImage: 'url("https://hope.yahchurch.com/wp-content/uploads/2025/09/Pattern-1.png")',
+              backgroundRepeat: 'repeat',
+              backgroundSize: '320px'
+            }}
+          />
+          <div className="space-y-2 text-center lg:text-left max-w-xl relative z-10">
+            <div className="inline-flex items-center gap-2 text-[#FFE8B3] text-xs font-gotham-bold uppercase tracking-wider">
               <Sparkles size={15} /> {tr('Compromisso YAH Hope com cada doador', 'YAH Hope Commitment to Every Donor')}
             </div>
-            <h3 className="text-xl sm:text-2xl font-black">
+            <h3 className="text-xl sm:text-2xl font-heading font-black text-white">
               {tr('Obrigado por transformar vidas conosco em 2026!', 'Thank you for transforming lives with us in 2026!')}
             </h3>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-white/95 font-gotham-regular leading-relaxed">
               {tr(
                 'Guarde o seu Cartão de Agradecimento. Sempre que quiser consultar a evolução das nossas entradas, saídas, saldo em caixa e projetos executados, basta apontar a câmera do celular para o QR Code ou acessar ',
                 'Keep your Thank-You Card. Whenever you wish to check our income, expenses, cash balance, and executed projects, simply scan the QR Code or visit '
               )}
-              <strong>{ACCOUNTABILITY_2026_DOMAIN}</strong>.
+              <strong className="text-[#FFE8B3]">{ACCOUNTABILITY_2026_DOMAIN}</strong>.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center justify-center gap-3 shrink-0 relative z-10">
             <a
               href="https://yahhope.com/mantenedor"
-              className="px-5 py-3.5 rounded-2xl bg-[#F49853] hover:bg-[#e08743] text-slate-950 font-black text-xs sm:text-sm transition-all"
+              className="px-5 py-3.5 rounded-2xl bg-white hover:bg-[#FFE8B3] text-[#C2580E] font-gotham-bold text-xs sm:text-sm transition-all shadow-md"
             >
               {tr('Conhecer Programa de Mantenedores', 'Explore Monthly Supporter Program')}
             </a>
             <a
               href="https://yahhope.com"
-              className="px-5 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm transition-all"
+              className="px-5 py-3.5 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-gotham-bold text-xs sm:text-sm transition-all"
             >
               {tr('Voltar ao Site Principal', 'Back to Main Website')}
             </a>

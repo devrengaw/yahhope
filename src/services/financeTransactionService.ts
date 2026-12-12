@@ -633,6 +633,31 @@ export async function fetchModuleTransactions(moduleName: string = 'nutrition'):
 
     if (!moduleError && moduleData) {
       txs = moduleData;
+
+      // Garante que repasses internos identificados pela descrição (como na Central Financeira ADM)
+      // também apareçam no módulo mesmo que `module` tenha sido salvo como 'global' ou vazio
+      if (moduleName === 'nutrition' || moduleName === 'communication') {
+        const keywords = moduleName === 'nutrition'
+          ? ['casa nutri', 'nutrição', 'nutricao']
+          : ['comunicação', 'comunicacao'];
+        const orFilter = keywords.map(k => `description.ilike.%${k}%`).join(',');
+        const { data: extraIncomes } = await supabase
+          .from('finance_transactions')
+          .select('*')
+          .eq('type', 'income')
+          .or(orFilter)
+          .order('date', { ascending: false });
+
+        if (extraIncomes && extraIncomes.length > 0) {
+          const existingIds = new Set(txs.map(t => t.id));
+          extraIncomes.forEach((item: any) => {
+            if (!existingIds.has(item.id)) {
+              txs.push(item);
+              existingIds.add(item.id);
+            }
+          });
+        }
+      }
     } else {
       // Se deu erro (ex: coluna module não existe), tenta carregar tudo
       const { data: allData, error: allError } = await supabase
