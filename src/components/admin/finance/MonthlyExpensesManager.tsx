@@ -23,7 +23,9 @@ import {
   Receipt,
   Wallet,
   RefreshCw,
-  Tag
+  Tag,
+  Send,
+  TrendingUp
 } from 'lucide-react';
 import { Transaction, TransactionCategory } from '../../../pages/admin/Finance';
 import { ExpenseModal, ExpensePayload } from './ExpenseModal';
@@ -41,6 +43,10 @@ import {
   getLocalPaymentAccounts, 
   savePaymentAccount 
 } from '../../../services/paymentAccountService';
+import {
+  isInternalRepasseTransaction,
+  isProjectOwnIncomeTransaction
+} from '../../../services/financeTransactionService';
 
 export interface PaymentUpdateData {
   status?: 'completed' | 'pending';
@@ -505,6 +511,125 @@ export function MonthlyExpensesManager({
     return list;
   }, [projects, transactions]);
 
+  // Calcula repasses, entradas próprias, saídas e saldo em caixa de um projeto/centro de custo
+  const computeProjectCash = React.useCallback((projectId: string, projectName: string) => {
+    const modLower = projectId.toLowerCase();
+    const nameLower = projectName.toLowerCase();
+
+    const matchesProject = (t: Transaction) => {
+      const m = (t.module || '').toLowerCase();
+      const d = (t.description || '').toLowerCase();
+      if (m === modLower) return true;
+      if (isInternalRepasseTransaction(t) && nameLower && d.includes(nameLower)) return true;
+      if (t.type === 'expense' && modLower !== 'nutrition' && modLower !== 'communication' && nameLower && d.includes(nameLower)) {
+        return true;
+      }
+      return false;
+    };
+
+    const matchesPeriod = (dateStr?: string) => {
+      if (selectedMonth === 'all') return true;
+      return (dateStr || '').substring(0, 7) === selectedMonth;
+    };
+
+    const matchesUpToPeriod = (dateStr?: string) => {
+      if (selectedMonth === 'all') return true;
+      const key = (dateStr || '').substring(0, 7);
+      return !key || key <= selectedMonth;
+    };
+
+    const projTxs = transactions.filter(matchesProject);
+
+    const periodRepassesList = projTxs.filter(t => isInternalRepasseTransaction(t) && matchesPeriod(t.date));
+    const periodRepassed = periodRepassesList.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const cumRepassed = projTxs
+      .filter(t => isInternalRepasseTransaction(t) && matchesUpToPeriod(t.date))
+      .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+
+    const periodOwnIncome = projTxs
+      .filter(t => isProjectOwnIncomeTransaction(t) && t.status === 'completed' && matchesPeriod(t.date))
+      .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const cumOwnIncome = projTxs
+      .filter(t => isProjectOwnIncomeTransaction(t) && t.status === 'completed' && matchesUpToPeriod(t.date))
+      .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+
+    const periodPaidExpenses = projTxs
+      .filter(t => t.type === 'expense' && t.status === 'completed' && matchesPeriod(t.date))
+      .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const periodPendingExpenses = projTxs
+      .filter(t => t.type === 'expense' && t.status === 'pending' && matchesPeriod(t.date))
+      .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const cumPaidExpenses = projTxs
+      .filter(t => t.type === 'expense' && t.status === 'completed' && matchesUpToPeriod(t.date))
+      .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+
+    const cashBalance = cumRepassed + cumOwnIncome - cumPaidExpenses;
+
+    return {
+      projectId,
+      projectName,
+      periodRepassed,
+      cumRepassed,
+      repassesCount: periodRepassesList.length,
+      periodOwnIncome,
+      cumOwnIncome,
+      periodPaidExpenses,
+      periodPendingExpenses,
+      cumPaidExpenses,
+      cashBalance
+    };
+  }, [transactions, selectedMonth]);
+
+  // Resumo de caixa do projeto selecionado na Visão Financeira por Conta e Centro de Custo
+  const activeProjectTarget = useMemo(() => {
+    if (moduleFilter !== 'all') {
+      const found = availableProjectOptions.find(p => p.id === moduleFilter);
+      return {
+        id: moduleFilter,
+        name: found?.name || moduleFilter,
+        accountName: null as string | null
+      };
+    }
+    if (selectedAccountFilter !== 'all') {
+      const acc = paymentAccounts.find(a => a.name.toLowerCase() === selectedAccountFilter.toLowerCase());
+      const projId = acc?.project_id || 'global';
+      const found = availableProjectOptions.find(p => p.id === projId);
+      return {
+        id: projId,
+        name: found?.name || projId,
+        accountName: acc?.name || selectedAccountFilter
+      };
+    }
+    return null;
+  }, [moduleFilter, selectedAccountFilter, availableProjectOptions, paymentAccounts]);
+
+  const activeProjectCashSummary = useMemo(() => {
+    if (!activeProjectTarget || activeProjectTarget.id === 'global') return null;
+    return {
+      ...computeProjectCash(activeProjectTarget.id, activeProjectTarget.name),
+      accountName: activeProjectTarget.accountName
+    };
+  }, [activeProjectTarget, computeProjectCash]);
+
+  // Resumo consolidado de caixa de todos os projetos (quando em Visão Global)
+  const globalProjectsCashSummary = useMemo(() => {
+    const projectItems = availableProjectOptions
+      .filter(p => p.id !== 'global')
+      .map(p => computeProjectCash(p.id, p.name))
+      .filter(s => s.cumRepassed > 0 || s.cumOwnIncome > 0 || s.cumPaidExpenses > 0 || s.periodPendingExpenses > 0 || s.projectId === 'nutrition');
+
+    return {
+      projects: projectItems,
+      totalPeriodRepassed: projectItems.reduce((acc, s) => acc + s.periodRepassed, 0),
+      totalCumRepassed: projectItems.reduce((acc, s) => acc + s.cumRepassed, 0),
+      totalPeriodOwnIncome: projectItems.reduce((acc, s) => acc + s.periodOwnIncome, 0),
+      totalCumOwnIncome: projectItems.reduce((acc, s) => acc + s.cumOwnIncome, 0),
+      totalPeriodPaidExpenses: projectItems.reduce((acc, s) => acc + s.periodPaidExpenses, 0),
+      totalCumPaidExpenses: projectItems.reduce((acc, s) => acc + s.cumPaidExpenses, 0),
+      totalCashBalance: projectItems.reduce((acc, s) => acc + s.cashBalance, 0)
+    };
+  }, [availableProjectOptions, computeProjectCash]);
+
   // Custos mensais calculados por projeto/módulo
   const projectCostBreakdown = useMemo(() => {
     // Gastos que pertencem ao período do mês ativo
@@ -522,25 +647,64 @@ export function MonthlyExpensesManager({
       variableTotal: number;
       total: number;
       count: number;
+      periodRepassed: number;
+      cumRepassed: number;
+      periodOwnIncome: number;
+      cumOwnIncome: number;
+      periodPaidExpenses: number;
+      periodPendingExpenses: number;
+      cumPaidExpenses: number;
+      cashBalance: number;
     }>();
 
     // Inicializa os principais setores
-    map.set('nutrition', { projectId: 'nutrition', name: 'Casa Nutri', fixedTotal: 0, variableTotal: 0, total: 0, count: 0 });
-    map.set('communication', { projectId: 'communication', name: 'Comunicação', fixedTotal: 0, variableTotal: 0, total: 0, count: 0 });
-    map.set('global', { projectId: 'global', name: 'Geral / Institucional', fixedTotal: 0, variableTotal: 0, total: 0, count: 0 });
+    const initEntry = (projectId: string, name: string) => {
+      const cash = projectId !== 'global'
+        ? computeProjectCash(projectId, name)
+        : {
+            periodRepassed: 0,
+            cumRepassed: 0,
+            periodOwnIncome: 0,
+            cumOwnIncome: 0,
+            periodPaidExpenses: 0,
+            periodPendingExpenses: 0,
+            cumPaidExpenses: 0,
+            cashBalance: 0
+          };
+      return {
+        projectId,
+        name,
+        fixedTotal: 0,
+        variableTotal: 0,
+        total: 0,
+        count: 0,
+        periodRepassed: cash.periodRepassed,
+        cumRepassed: cash.cumRepassed,
+        periodOwnIncome: cash.periodOwnIncome,
+        cumOwnIncome: cash.cumOwnIncome,
+        periodPaidExpenses: cash.periodPaidExpenses,
+        periodPendingExpenses: cash.periodPendingExpenses,
+        cumPaidExpenses: cash.cumPaidExpenses,
+        cashBalance: cash.cashBalance
+      };
+    };
+
+    map.set('nutrition', initEntry('nutrition', 'Casa Nutri'));
+    map.set('communication', initEntry('communication', 'Comunicação'));
+    map.set('global', initEntry('global', 'Geral / Institucional'));
+
+    projects.forEach(p => {
+      if (p.id && !map.has(p.id)) {
+        map.set(p.id, initEntry(p.id, p.name));
+      }
+    });
 
     monthlyExpenses.forEach(t => {
       const modKey = t.module || 'global';
       if (!map.has(modKey)) {
         const foundProj = projects.find(p => p.id === modKey);
-        map.set(modKey, {
-          projectId: modKey,
-          name: foundProj ? foundProj.name : (modKey === 'nutrition' ? 'Casa Nutri' : modKey === 'communication' ? 'Comunicação' : modKey),
-          fixedTotal: 0,
-          variableTotal: 0,
-          total: 0,
-          count: 0
-        });
+        const label = foundProj ? foundProj.name : (modKey === 'nutrition' ? 'Casa Nutri' : modKey === 'communication' ? 'Comunicação' : modKey);
+        map.set(modKey, initEntry(modKey, label));
       }
 
       const item = map.get(modKey)!;
@@ -554,9 +718,13 @@ export function MonthlyExpensesManager({
     });
 
     return Array.from(map.values())
-      .filter(item => item.count > 0 || item.projectId === 'nutrition')
+      .filter(item =>
+        item.count > 0 ||
+        item.projectId === 'nutrition' ||
+        (item.projectId !== 'global' && (item.cumRepassed > 0 || item.cumOwnIncome > 0 || item.cashBalance !== 0))
+      )
       .sort((a, b) => b.total - a.total);
-  }, [allExpenses, activeMonthKey, selectedMonth, projects]);
+  }, [allExpenses, activeMonthKey, selectedMonth, projects, computeProjectCash]);
 
   // Lista Filtrada (Ordenada pelos mais recentes no topo)
   const filteredExpenses = useMemo(() => {
@@ -847,6 +1015,200 @@ export function MonthlyExpensesManager({
                 );
               })}
             </div>
+
+            {/* Resumo de Repasses, Entradas Próprias, Saídas e Saldo em Caixa do Projeto */}
+            {activeProjectCashSummary ? (
+              <div className="pt-4 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Caixa do Projeto
+                    </span>
+                    <span className="text-xs font-black text-slate-800">
+                      {activeProjectCashSummary.projectName}
+                      {activeProjectCashSummary.accountName ? ` (via ${activeProjectCashSummary.accountName})` : ''}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    {selectedMonth === 'all' ? 'Visão Acumulada Total' : `Período: ${activeMonthLabel}`}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {/* Valor Repassado ao Projeto */}
+                  <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                        Repassado ao Projeto
+                      </span>
+                      <Send size={13} className="text-indigo-500" />
+                    </div>
+                    <p className="text-lg font-black text-indigo-950">
+                      R$ {activeProjectCashSummary.periodRepassed.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[10px] font-semibold text-indigo-700/80 mt-0.5">
+                      {activeProjectCashSummary.repassesCount} {activeProjectCashSummary.repassesCount === 1 ? 'repasse' : 'repasses'}
+                      {selectedMonth !== 'all' && activeProjectCashSummary.cumRepassed !== activeProjectCashSummary.periodRepassed
+                        ? ` • Acum: R$ ${activeProjectCashSummary.cumRepassed.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                        : ''}
+                    </p>
+                  </div>
+
+                  {/* Entradas Próprias do Projeto */}
+                  <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-100">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700">
+                        Entradas Próprias
+                      </span>
+                      <TrendingUp size={13} className="text-emerald-600" />
+                    </div>
+                    <p className="text-lg font-black text-emerald-950">
+                      R$ {activeProjectCashSummary.periodOwnIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[10px] font-semibold text-emerald-700/80 mt-0.5">
+                      Receita direta do projeto
+                      {selectedMonth !== 'all' && activeProjectCashSummary.cumOwnIncome !== activeProjectCashSummary.periodOwnIncome
+                        ? ` • Acum: R$ ${activeProjectCashSummary.cumOwnIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                        : ''}
+                    </p>
+                  </div>
+
+                  {/* Saídas do Projeto */}
+                  <div className="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-100">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-rose-700">
+                        Saídas do Projeto
+                      </span>
+                      <TrendingDown size={13} className="text-rose-500" />
+                    </div>
+                    <p className="text-lg font-black text-rose-950">
+                      R$ {activeProjectCashSummary.periodPaidExpenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[10px] font-semibold text-rose-700/80 mt-0.5">
+                      {activeProjectCashSummary.periodPendingExpenses > 0
+                        ? `+ R$ ${activeProjectCashSummary.periodPendingExpenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pendente`
+                        : 'Saídas efetivadas'}
+                      {selectedMonth !== 'all' && activeProjectCashSummary.cumPaidExpenses !== activeProjectCashSummary.periodPaidExpenses
+                        ? ` • Acum: R$ ${activeProjectCashSummary.cumPaidExpenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                        : ''}
+                    </p>
+                  </div>
+
+                  {/* Saldo Ainda em Caixa */}
+                  <div className={cn(
+                    "p-3.5 rounded-2xl border",
+                    activeProjectCashSummary.cashBalance >= 0
+                      ? "bg-slate-900 text-white border-slate-800"
+                      : "bg-rose-950 text-white border-rose-900"
+                  )}>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-300">
+                        Em Caixa no Projeto
+                      </span>
+                      <Wallet size={13} className={activeProjectCashSummary.cashBalance >= 0 ? "text-emerald-400" : "text-rose-400"} />
+                    </div>
+                    <p className={cn(
+                      "text-lg font-black",
+                      activeProjectCashSummary.cashBalance >= 0 ? "text-emerald-400" : "text-rose-300"
+                    )}>
+                      R$ {activeProjectCashSummary.cashBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[10px] font-medium text-slate-300 mt-0.5">
+                      Repasses + Entradas − Saídas pagas
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : globalProjectsCashSummary.projects.length > 0 && (
+              <div className="pt-4 border-t border-slate-100 space-y-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="p-3 rounded-2xl bg-indigo-50/60 border border-indigo-100">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700 block">
+                      Repassado aos Projetos
+                    </span>
+                    <p className="text-base font-black text-indigo-950 mt-0.5">
+                      R$ {globalProjectsCashSummary.totalPeriodRepassed.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                    {selectedMonth !== 'all' && globalProjectsCashSummary.totalCumRepassed !== globalProjectsCashSummary.totalPeriodRepassed && (
+                      <span className="text-[10px] font-semibold text-indigo-700/80">
+                        Acumulado: R$ {globalProjectsCashSummary.totalCumRepassed.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-100">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 block">
+                      Entradas Próprias
+                    </span>
+                    <p className="text-base font-black text-emerald-950 mt-0.5">
+                      R$ {globalProjectsCashSummary.totalPeriodOwnIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                    {selectedMonth !== 'all' && globalProjectsCashSummary.totalCumOwnIncome !== globalProjectsCashSummary.totalPeriodOwnIncome && (
+                      <span className="text-[10px] font-semibold text-emerald-700/80">
+                        Acumulado: R$ {globalProjectsCashSummary.totalCumOwnIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-3 rounded-2xl bg-rose-50/60 border border-rose-100">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-rose-700 block">
+                      Saídas dos Projetos
+                    </span>
+                    <p className="text-base font-black text-rose-950 mt-0.5">
+                      R$ {globalProjectsCashSummary.totalPeriodPaidExpenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                    {selectedMonth !== 'all' && globalProjectsCashSummary.totalCumPaidExpenses !== globalProjectsCashSummary.totalPeriodPaidExpenses && (
+                      <span className="text-[10px] font-semibold text-rose-700/80">
+                        Acumulado: R$ {globalProjectsCashSummary.totalCumPaidExpenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-3 rounded-2xl bg-slate-900 text-white border border-slate-800">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-300 block">
+                      Em Caixa nos Projetos
+                    </span>
+                    <p className={cn(
+                      "text-base font-black mt-0.5",
+                      globalProjectsCashSummary.totalCashBalance >= 0 ? "text-emerald-400" : "text-rose-300"
+                    )}>
+                      R$ {globalProjectsCashSummary.totalCashBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </p>
+                    <span className="text-[10px] font-medium text-slate-400">
+                      Saldo disponível acumulado
+                    </span>
+                  </div>
+                </div>
+
+                {/* Detalhe rápido por projeto */}
+                <div className="flex flex-wrap gap-2">
+                  {globalProjectsCashSummary.projects.map(p => (
+                    <button
+                      key={p.projectId}
+                      type="button"
+                      onClick={() => {
+                        setModuleFilter(p.projectId as any);
+                        setSelectedAccountFilter('all');
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200 hover:border-indigo-200 transition-colors text-[11px] flex items-center gap-2"
+                      title={`Clique para isolar o caixa de ${p.projectName}`}
+                    >
+                      <span className="font-black text-slate-800">{p.projectName}:</span>
+                      <span className="font-bold text-indigo-700">
+                        Repassado R$ {p.periodRepassed.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </span>
+                      <span className="text-slate-300">•</span>
+                      <span className={cn(
+                        "font-black",
+                        p.cashBalance >= 0 ? "text-emerald-700" : "text-rose-600"
+                      )}>
+                        Em caixa R$ {p.cashBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1054,6 +1416,50 @@ export function MonthlyExpensesManager({
                       <span>Fixo: R$ {proj.fixedTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                       <span>Var: R$ {proj.variableTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
                     </div>
+
+                    {/* Repasse, Entradas Próprias, Saídas e Saldo em Caixa (para projetos/centros de custo) */}
+                    {proj.projectId !== 'global' && (
+                      <div className="mt-3 pt-2.5 border-t border-slate-100 grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="bg-indigo-50/60 rounded-xl px-2.5 py-1.5">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-indigo-700 block">
+                            Repassado
+                          </span>
+                          <span className="font-black text-indigo-950">
+                            R$ {proj.periodRepassed.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                        <div className="bg-emerald-50/60 rounded-xl px-2.5 py-1.5">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-emerald-700 block">
+                            Entradas Próprias
+                          </span>
+                          <span className="font-black text-emerald-950">
+                            R$ {proj.periodOwnIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                        <div className="bg-rose-50/60 rounded-xl px-2.5 py-1.5">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-rose-700 block">
+                            Saídas Pagas
+                          </span>
+                          <span className="font-black text-rose-950">
+                            R$ {proj.periodPaidExpenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                        <div className={cn(
+                          "rounded-xl px-2.5 py-1.5",
+                          proj.cashBalance >= 0 ? "bg-slate-900 text-white" : "bg-rose-950 text-white"
+                        )}>
+                          <span className="text-[9px] font-black uppercase tracking-wider text-slate-300 block">
+                            Em Caixa
+                          </span>
+                          <span className={cn(
+                            "font-black",
+                            proj.cashBalance >= 0 ? "text-emerald-400" : "text-rose-300"
+                          )}>
+                            R$ {proj.cashBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

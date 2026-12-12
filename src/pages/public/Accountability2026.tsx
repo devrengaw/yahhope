@@ -18,7 +18,8 @@ import {
   FileCheck2,
   Globe,
   QrCode,
-  Layers
+  Layers,
+  Target
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { SEO } from '../../components/common/SEO';
@@ -28,6 +29,14 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher';
 import { getTranslationCache, translateHtmlOrPlainText } from '../../i18n/autoTranslate';
 import { isSpamFinanceTransaction, deduplicateFinanceTransactions } from '../../utils/userCleanup';
+import {
+  isInternalRepasseTransaction,
+  isProjectOwnIncomeTransaction
+} from '../../services/financeTransactionService';
+import {
+  getGatewayFeeConfig,
+  resolveTransactionGatewayAmounts
+} from '../../services/gatewayFeeService';
 import {
   ACCOUNTABILITY_2026_DOMAIN,
   ACCOUNTABILITY_2026_URL,
@@ -49,6 +58,8 @@ interface PublicTx {
   module?: string;
   original_amount?: number;
   recurrence?: string;
+  notes?: string;
+  currency?: string;
 }
 
 interface PublicProject {
@@ -131,9 +142,32 @@ export function Accountability2026() {
         setConfig(cfg);
 
         if (txRes.data) {
-          const nonSpam = txRes.data.filter((t: any) => !isSpamFinanceTransaction(t));
+          const activeFeeCfg = getGatewayFeeConfig();
+          const nonSpam = txRes.data
+            .filter((t: any) => !isSpamFinanceTransaction(t))
+            .map((t: any) => {
+              const desc = (t.description || '').toLowerCase();
+              const isPadrinhoTx =
+                t.type === 'income' &&
+                (t.category_id === 'cat_sponsorship' || desc.includes('apadrinh') || desc.includes('padrinho'));
+              if (isPadrinhoTx && t.amount > 0 && t.amount <= 35 && (!t.original_amount || t.original_amount <= 35)) {
+                return { ...t, amount: 90 };
+              }
+              return t;
+            });
           const { cleanList } = deduplicateFinanceTransactions(nonSpam);
-          setTransactions(cleanList as PublicTx[]);
+          const netNormalizedTxs = cleanList.map((t: any) => {
+            if (t.type !== 'income' || isInternalRepasseTransaction(t)) return t;
+            const gw = resolveTransactionGatewayAmounts(t, activeFeeCfg);
+            if (!gw.isGatewayTx || gw.feeAmount <= 0) return t;
+            const effectiveAmt = activeFeeCfg.useNetAmountInFinance ? gw.netAmount : gw.grossAmount;
+            return {
+              ...t,
+              amount: effectiveAmt,
+              original_amount: gw.grossAmount
+            };
+          });
+          setTransactions(netNormalizedTxs as PublicTx[]);
         }
 
         if (projRes.data) {
@@ -152,12 +186,7 @@ export function Accountability2026() {
     };
   }, []);
 
-  const isInternalRepasse = (t: PublicTx): boolean => {
-    if (t.type !== 'income') return false;
-    const mod = (t.module || 'global').toLowerCase();
-    const desc = (t.description || '').toLowerCase();
-    return (mod !== 'global' && mod !== '') || desc.includes('repasse orçamentário') || desc.startsWith('repasse ');
-  };
+  const isInternalRepasse = (t: PublicTx): boolean => isInternalRepasseTransaction(t);
 
   const classifyOrigin = (t: PublicTx): 'padrinhos' | 'mantenedores' | 'doacoes' => {
     const desc = (t.description || '').toLowerCase();
@@ -191,6 +220,12 @@ export function Accountability2026() {
       return (dateStr || '').startsWith('2026');
     };
 
+    const matchesUpToPeriod = (dateStr?: string) => {
+      if (selectedYear === 'all') return true;
+      const yearPrefix = (dateStr || '').slice(0, 4);
+      return !yearPrefix || yearPrefix <= '2026';
+    };
+
     const periodTxs = transactions.filter(t => matchesPeriod(t.date));
     const externalIncomes = periodTxs.filter(t => t.type === 'income' && !isInternalRepasse(t) && t.status === 'completed');
     const repasses = periodTxs.filter(t => isInternalRepasse(t));
@@ -210,16 +245,29 @@ export function Accountability2026() {
     const totalExpense = completedExpenses.reduce((acc, t) => acc + Number(t.amount || 0), 0);
     const totalRepassed = repasses.reduce((acc, t) => acc + Number(t.amount || 0), 0);
 
-    const globalExpenses = completedExpenses
+    // Posição de caixa acumulada até o período (mesma regra da Central Financeira)
+    const cumTxs = transactions.filter(t => matchesUpToPeriod(t.date));
+    const cumExternalIncomes = cumTxs.filter(t => t.type === 'income' && !isInternalRepasse(t) && t.status === 'completed');
+    const cumCentralIncomes = cumExternalIncomes
+      .filter(t => !isProjectOwnIncomeTransaction(t))
+      .reduce((acc, t) => acc + Number(t.amount || 0), 0);
+    const cumProjectOwnIncomes = cumExternalIncomes
+      .filter(t => isProjectOwnIncomeTransaction(t))
+      .reduce((acc, t) => acc + Number(t.amount || 0), 0);
+    const cumRepassed = cumTxs
+      .filter(t => isInternalRepasse(t))
+      .reduce((acc, t) => acc + Number(t.amount || 0), 0);
+    const cumCompletedExpenses = cumTxs.filter(t => t.type === 'expense' && t.status === 'completed');
+    const cumGlobalExpenses = cumCompletedExpenses
       .filter(t => !t.module || t.module === 'global')
       .reduce((acc, t) => acc + Number(t.amount || 0), 0);
-    const projectExpenses = completedExpenses
+    const cumProjectExpenses = cumCompletedExpenses
       .filter(t => t.module && t.module !== 'global')
       .reduce((acc, t) => acc + Number(t.amount || 0), 0);
 
-    const centralCash = totalIncome - globalExpenses - totalRepassed;
-    const projectsCash = totalRepassed - projectExpenses;
-    const consolidatedCash = totalIncome - totalExpense;
+    const centralCash = cumCentralIncomes - cumGlobalExpenses - cumRepassed;
+    const projectsCash = cumRepassed + cumProjectOwnIncomes - cumProjectExpenses;
+    const consolidatedCash = centralCash + projectsCash;
 
     // Projetos executados
     const cache = isEn ? getTranslationCache() : {};
@@ -240,18 +288,24 @@ export function Accountability2026() {
       category: string
     ) => {
       const nameLower = matchName.toLowerCase();
+      const modKeyLower = moduleKey.toLowerCase();
       const projRepasses = repasses.filter(r => {
         const m = (r.module || '').toLowerCase();
         const d = (r.description || '').toLowerCase();
-        return m === moduleKey.toLowerCase() || d.includes(nameLower);
+        return m === modKeyLower || d.includes(nameLower);
       });
+      const projOwnIncomes = externalIncomes.filter(
+        t => isProjectOwnIncomeTransaction(t) && (t.module || '').toLowerCase() === modKeyLower
+      );
       const projExpenses = completedExpenses.filter(e => {
         const m = (e.module || '').toLowerCase();
         const d = (e.description || '').toLowerCase();
-        return m === moduleKey.toLowerCase() || (moduleKey !== 'nutrition' && moduleKey !== 'communication' && d.includes(nameLower));
+        return m === modKeyLower || (moduleKey !== 'nutrition' && moduleKey !== 'communication' && d.includes(nameLower));
       });
 
-      const repassedAmt = projRepasses.reduce((a, r) => a + Number(r.amount || 0), 0);
+      const repassedAmt =
+        projRepasses.reduce((a, r) => a + Number(r.amount || 0), 0) +
+        projOwnIncomes.reduce((a, t) => a + Number(t.amount || 0), 0);
       const spentAmt = projExpenses.reduce((a, e) => a + Number(e.amount || 0), 0);
 
       return {
@@ -463,6 +517,36 @@ export function Accountability2026() {
             </a>
           </div>
         )}
+
+        {/* CARTA DE AGRADECIMENTO & RETROSPECTIVA 2026 (ANTES DOS VALORES) */}
+        <section className="bg-white rounded-[2.5rem] p-6 sm:p-10 border border-slate-200/80 shadow-xl shadow-slate-900/5 space-y-4">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200">
+            <Heart size={13} className="text-rose-500 fill-rose-500" />
+            {tr('Gratidão • Retrospectiva 2026', 'Gratitude • 2026 Year in Review')}
+          </div>
+
+          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            {tr(
+              'Obrigado por caminhar conosco e transformar 2026 em um ano de esperança real',
+              'Thank you for walking with us and turning 2026 into a year of real hope'
+            )}
+          </h2>
+
+          <div className="space-y-3 text-sm sm:text-base text-slate-600 leading-relaxed max-w-4xl">
+            <p>
+              {tr(
+                '2026 foi um ano de consolidação, fé prática e cuidado diário. Cada recurso confiado à YAH Hope — por meio de padrinhos, mantenedores mensais e doações pontuais — se transformou em alimento na mesa, acompanhamento nutricional na Casa Nutri, visitas às famílias e suporte contínuo em Moçambique.',
+                '2026 was a year of consolidation, practical faith, and daily care. Every resource entrusted to YAH Hope — through sponsors, monthly supporters, and one-time gifts — became food on the table, nutritional care at Casa Nutri, home visits, and ongoing support in Mozambique.'
+              )}
+            </p>
+            <p>
+              {tr(
+                'Mais do que números em uma planilha, cada valor abaixo representa vidas alcançadas com dignidade e respeito. Agradecemos profundamente a cada pessoa e família que acreditou nessa missão e nos permitiu prestar contas com total clareza.',
+                'More than numbers on a spreadsheet, every figure below represents lives reached with dignity and respect. We deeply thank every person and family who believed in this mission and enabled us to report with complete clarity.'
+              )}
+            </p>
+          </div>
+        </section>
 
         {/* SELETOR DE PERÍODO QUANDO PUBLICADO */}
         {showNumbers && (
@@ -744,6 +828,75 @@ export function Accountability2026() {
                 </div>
               );
             })}
+          </div>
+        </section>
+
+        {/* VISÃO 2027 & NOSSAS METAS (APÓS OS VALORES) */}
+        <section className="bg-gradient-to-br from-emerald-50/80 via-white to-indigo-50/60 rounded-[2.5rem] p-6 sm:p-10 border border-emerald-200/70 shadow-sm space-y-6">
+          <div className="space-y-2 max-w-3xl">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
+              <Target size={13} />
+              {tr('Olhando para 2027 • Nossas Metas', 'Looking Ahead to 2027 • Our Goals')}
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+              {tr(
+                'O próximo capítulo: mais crianças nutridas, mais previsibilidade e impacto duradouro',
+                'The next chapter: more nourished children, greater predictability, and lasting impact'
+              )}
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+              {tr(
+                'Entramos em 2027 com a base financeira organizada e o compromisso de ampliar nossa capacidade de atendimento sem abrir mão da transparência e da boa mordomia de cada centavo.',
+                'We enter 2027 with an organized financial foundation and the commitment to expand our care capacity without compromising transparency and faithful stewardship of every cent.'
+              )}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700 block">
+                {tr('Meta 01 • Nutrição & Saúde', 'Goal 01 • Nutrition & Health')}
+              </span>
+              <h3 className="text-base font-black text-slate-900">
+                {tr('Expandir o alcance da Casa Nutri', 'Expand Casa Nutri’s reach')}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {tr(
+                  'Aumentar o número de crianças e famílias acompanhadas regularmente em Moçambique, garantindo suplementação, alimentação e monitoramento clínico contínuo.',
+                  'Increase the number of children and families regularly cared for in Mozambique, ensuring supplementation, food security, and ongoing clinical monitoring.'
+                )}
+              </p>
+            </div>
+
+            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-indigo-700 block">
+                {tr('Meta 02 • Sustentabilidade', 'Goal 02 • Sustainability')}
+              </span>
+              <h3 className="text-base font-black text-slate-900">
+                {tr('Fortalecer a base de Padrinhos e Mantenedores', 'Strengthen Sponsors & Monthly Supporters')}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {tr(
+                  'Crescer nossa rede de apoio recorrente para cobrir 100% dos custos fixos mensais dos projetos com previsibilidade e segurança operacional.',
+                  'Grow our recurring support network to cover 100% of monthly fixed project costs with predictability and operational stability.'
+                )}
+              </p>
+            </div>
+
+            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-amber-700 block">
+                {tr('Meta 03 • Transparência & Futuro', 'Goal 03 • Transparency & Future')}
+              </span>
+              <h3 className="text-base font-black text-slate-900">
+                {tr('Consolidar novos projetos e relatórios contínuos', 'Consolidate new projects & continuous reporting')}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {tr(
+                  'Manter a prestação de contas aberta em tempo real ao longo de todo o ano de 2027 e estruturar novas frentes de educação e desenvolvimento comunitário.',
+                  'Keep real-time accountability open throughout 2027 and structure new education and community development initiatives.'
+                )}
+              </p>
+            </div>
           </div>
         </section>
 
