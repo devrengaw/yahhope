@@ -540,10 +540,12 @@ export function MonthlyExpensesManager({
 
     const projTxs = transactions.filter(matchesProject);
 
-    const periodRepassesList = projTxs.filter(t => isInternalRepasseTransaction(t) && matchesPeriod(t.date));
+    const periodRepassesList = projTxs.filter(
+      t => isInternalRepasseTransaction(t) && t.status === 'completed' && matchesPeriod(t.date)
+    );
     const periodRepassed = periodRepassesList.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
     const cumRepassed = projTxs
-      .filter(t => isInternalRepasseTransaction(t) && matchesUpToPeriod(t.date))
+      .filter(t => isInternalRepasseTransaction(t) && t.status === 'completed' && matchesUpToPeriod(t.date))
       .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
     const periodOwnIncome = projTxs
@@ -563,7 +565,9 @@ export function MonthlyExpensesManager({
       .filter(t => t.type === 'expense' && t.status === 'completed' && matchesUpToPeriod(t.date))
       .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
-    const cashBalance = cumRepassed + cumOwnIncome - cumPaidExpenses;
+    const cashBalance = periodRepassed + periodOwnIncome - periodPaidExpenses;
+    const projectedCashBalance = cashBalance - periodPendingExpenses;
+    const cumCashBalance = cumRepassed + cumOwnIncome - cumPaidExpenses;
 
     return {
       projectId,
@@ -576,7 +580,9 @@ export function MonthlyExpensesManager({
       periodPaidExpenses,
       periodPendingExpenses,
       cumPaidExpenses,
-      cashBalance
+      cashBalance,
+      projectedCashBalance,
+      cumCashBalance
     };
   }, [transactions, selectedMonth]);
 
@@ -655,6 +661,7 @@ export function MonthlyExpensesManager({
       periodPendingExpenses: number;
       cumPaidExpenses: number;
       cashBalance: number;
+      projectedCashBalance: number;
     }>();
 
     // Inicializa os principais setores
@@ -669,7 +676,8 @@ export function MonthlyExpensesManager({
             periodPaidExpenses: 0,
             periodPendingExpenses: 0,
             cumPaidExpenses: 0,
-            cashBalance: 0
+            cashBalance: 0,
+            projectedCashBalance: 0
           };
       return {
         projectId,
@@ -685,7 +693,8 @@ export function MonthlyExpensesManager({
         periodPaidExpenses: cash.periodPaidExpenses,
         periodPendingExpenses: cash.periodPendingExpenses,
         cumPaidExpenses: cash.cumPaidExpenses,
-        cashBalance: cash.cashBalance
+        cashBalance: cash.cashBalance,
+        projectedCashBalance: cash.projectedCashBalance
       };
     };
 
@@ -1114,7 +1123,9 @@ export function MonthlyExpensesManager({
                       R$ {activeProjectCashSummary.cashBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </p>
                     <p className="text-[10px] font-medium text-slate-300 mt-0.5">
-                      Repasses + Entradas − Saídas pagas
+                      {activeProjectCashSummary.periodPendingExpenses > 0
+                        ? `Previsto c/ pend.: R$ ${activeProjectCashSummary.projectedCashBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                        : 'Repasses + Entradas − Saídas pagas'}
                     </p>
                   </div>
                 </div>
@@ -1175,7 +1186,7 @@ export function MonthlyExpensesManager({
                       R$ {globalProjectsCashSummary.totalCashBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </p>
                     <span className="text-[10px] font-medium text-slate-400">
-                      Saldo disponível acumulado
+                      Repasses + Entradas − Saídas pagas
                     </span>
                   </div>
                 </div>
@@ -1452,11 +1463,16 @@ export function MonthlyExpensesManager({
                             Em Caixa
                           </span>
                           <span className={cn(
-                            "font-black",
+                            "font-black block",
                             proj.cashBalance >= 0 ? "text-emerald-400" : "text-rose-300"
                           )}>
                             R$ {proj.cashBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </span>
+                          {proj.periodPendingExpenses > 0 && (
+                            <span className="text-[9px] font-medium text-slate-300 block">
+                              Previsto: R$ {proj.projectedCashBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </span>
+                          )}
                         </div>
                       </div>
                     )}
