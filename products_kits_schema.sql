@@ -76,16 +76,26 @@ CREATE POLICY "Staff_Manage_Product_Kits"
   USING (
     EXISTS (
       SELECT 1 FROM public.users u
-      WHERE u.id = (SELECT auth.uid())
-        AND UPPER(COALESCE(u.role, '')) IN ('ADMIN', 'USER', 'STAFF', 'COORDINATOR', 'VOLUNTEER', 'VOLUNTARIO')
+      WHERE (u.id = (SELECT auth.uid()) OR LOWER(u.email) = LOWER(COALESCE((SELECT auth.jwt() ->> 'email'), '')))
+        AND (
+          UPPER(COALESCE(u.role, '')) IN ('ADMIN', 'USER', 'STAFF', 'COORDINATOR', 'VOLUNTEER', 'VOLUNTARIO', 'SOCIAL_WORKER', 'NURSE', 'DOCTOR', 'ACS')
+          OR COALESCE(u.permissions::text, '') ILIKE '%products%'
+          OR COALESCE(u.permissions::text, '') ILIKE '%kits%'
+          OR COALESCE(u.permissions::text, '') ILIKE '%all%'
+        )
     )
     OR LOWER(COALESCE((SELECT auth.jwt() ->> 'email'), '')) = 'contato@yahhope.com'
   )
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM public.users u
-      WHERE u.id = (SELECT auth.uid())
-        AND UPPER(COALESCE(u.role, '')) IN ('ADMIN', 'USER', 'STAFF', 'COORDINATOR', 'VOLUNTEER', 'VOLUNTARIO')
+      WHERE (u.id = (SELECT auth.uid()) OR LOWER(u.email) = LOWER(COALESCE((SELECT auth.jwt() ->> 'email'), '')))
+        AND (
+          UPPER(COALESCE(u.role, '')) IN ('ADMIN', 'USER', 'STAFF', 'COORDINATOR', 'VOLUNTEER', 'VOLUNTARIO', 'SOCIAL_WORKER', 'NURSE', 'DOCTOR', 'ACS')
+          OR COALESCE(u.permissions::text, '') ILIKE '%products%'
+          OR COALESCE(u.permissions::text, '') ILIKE '%kits%'
+          OR COALESCE(u.permissions::text, '') ILIKE '%all%'
+        )
     )
     OR LOWER(COALESCE((SELECT auth.jwt() ->> 'email'), '')) = 'contato@yahhope.com'
   );
@@ -145,16 +155,26 @@ CREATE POLICY "Staff_Manage_Kit_Distributions"
   USING (
     EXISTS (
       SELECT 1 FROM public.users u
-      WHERE u.id = (SELECT auth.uid())
-        AND UPPER(COALESCE(u.role, '')) IN ('ADMIN', 'USER', 'STAFF', 'COORDINATOR', 'VOLUNTEER', 'VOLUNTARIO')
+      WHERE (u.id = (SELECT auth.uid()) OR LOWER(u.email) = LOWER(COALESCE((SELECT auth.jwt() ->> 'email'), '')))
+        AND (
+          UPPER(COALESCE(u.role, '')) IN ('ADMIN', 'USER', 'STAFF', 'COORDINATOR', 'VOLUNTEER', 'VOLUNTARIO', 'SOCIAL_WORKER', 'NURSE', 'DOCTOR', 'ACS')
+          OR COALESCE(u.permissions::text, '') ILIKE '%products%'
+          OR COALESCE(u.permissions::text, '') ILIKE '%kits%'
+          OR COALESCE(u.permissions::text, '') ILIKE '%all%'
+        )
     )
     OR LOWER(COALESCE((SELECT auth.jwt() ->> 'email'), '')) = 'contato@yahhope.com'
   )
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM public.users u
-      WHERE u.id = (SELECT auth.uid())
-        AND UPPER(COALESCE(u.role, '')) IN ('ADMIN', 'USER', 'STAFF', 'COORDINATOR', 'VOLUNTEER', 'VOLUNTARIO')
+      WHERE (u.id = (SELECT auth.uid()) OR LOWER(u.email) = LOWER(COALESCE((SELECT auth.jwt() ->> 'email'), '')))
+        AND (
+          UPPER(COALESCE(u.role, '')) IN ('ADMIN', 'USER', 'STAFF', 'COORDINATOR', 'VOLUNTEER', 'VOLUNTARIO', 'SOCIAL_WORKER', 'NURSE', 'DOCTOR', 'ACS')
+          OR COALESCE(u.permissions::text, '') ILIKE '%products%'
+          OR COALESCE(u.permissions::text, '') ILIKE '%kits%'
+          OR COALESCE(u.permissions::text, '') ILIKE '%all%'
+        )
     )
     OR LOWER(COALESCE((SELECT auth.jwt() ->> 'email'), '')) = 'contato@yahhope.com'
   );

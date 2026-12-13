@@ -50,6 +50,7 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [myKits, setMyKits] = useState<KitDistribution[]>([]);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     // Setup native mobile hooks
@@ -109,6 +110,45 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
       return location.pathname === '/portal' || location.pathname === '/portal/dashboard';
     }
     return location.pathname.startsWith(path);
+  };
+
+  const isPushEnabled = permission === 'granted' && isPushSubscribed;
+
+  const handleTogglePush = async () => {
+    if (pushLoading || isNativePush) return;
+    setPushFeedback(null);
+
+    if (isPushEnabled) {
+      await disablePushNotifications();
+      return;
+    }
+
+    if (requiresIosHomeScreen) {
+      await requestPermission(user?.id);
+      return;
+    }
+
+    if (!pushSupported) {
+      setPushFeedback(
+        tr(
+          'Este navegador não suporta notificações push.',
+          'This browser does not support push notifications.'
+        )
+      );
+      return;
+    }
+
+    if (permission === 'denied') {
+      setPushFeedback(
+        tr(
+          'As notificações estão bloqueadas. Libere a permissão nas configurações do navegador ou do aparelho.',
+          'Notifications are blocked. Allow permission in your browser or device settings.'
+        )
+      );
+      return;
+    }
+
+    await requestPermission(user?.id);
   };
 
   const handleLogout = async () => {
@@ -494,6 +534,68 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
                   </div>
                   <ChevronRight size={16} className="text-orange-400" />
                 </Link>
+              )}
+
+              {!isNativePush && (
+                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                          isPushEnabled
+                            ? 'bg-emerald-100 text-emerald-600'
+                            : permission === 'denied'
+                              ? 'bg-rose-100 text-rose-500'
+                              : 'bg-amber-100 text-amber-600'
+                        }`}
+                      >
+                        <Bell size={18} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-800 truncate">
+                          {tr('Notificações do App', 'App Notifications')}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {pushLoading
+                            ? tr('Atualizando...', 'Updating...')
+                            : requiresIosHomeScreen
+                              ? tr('Adicione à Tela de Início (iOS)', 'Add to Home Screen (iOS)')
+                              : !pushSupported
+                                ? tr('Indisponível neste navegador', 'Unavailable in this browser')
+                                : permission === 'denied'
+                                  ? tr('Bloqueadas no navegador', 'Blocked in browser')
+                                  : isPushEnabled
+                                    ? tr('Ativadas neste aparelho', 'Enabled on this device')
+                                    : tr('Desativadas neste aparelho', 'Disabled on this device')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isPushEnabled}
+                      aria-label={tr('Autorizar notificações do app', 'Allow app notifications')}
+                      onClick={handleTogglePush}
+                      disabled={pushLoading}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F49853] disabled:opacity-60 disabled:cursor-wait ${
+                        isPushEnabled ? 'bg-emerald-500' : 'bg-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                          isPushEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {pushFeedback && (
+                    <p className="mt-2.5 text-[11px] leading-relaxed text-amber-800 bg-amber-50 border border-amber-200/80 rounded-xl px-2.5 py-2">
+                      {pushFeedback}
+                    </p>
+                  )}
+                </div>
               )}
 
               <Link

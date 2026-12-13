@@ -132,6 +132,10 @@ export async function saveWebPushSubscription(
     resolvedUserId = authData.user?.id;
   }
 
+  if (!resolvedUserId) {
+    return;
+  }
+
   const device = detectDevicePlatform();
   const platform = device.isIOS
     ? 'ios-pwa'
