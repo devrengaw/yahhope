@@ -10,6 +10,7 @@ import {
   AlignLeft, 
   AlignCenter, 
   AlignRight, 
+  AlignJustify,
   Palette, 
   Image as ImageIcon, 
   Upload, 
@@ -554,6 +555,9 @@ export function RichTextEditor({ content, value, onChange, placeholder, classNam
         </button>
         <button type="button" onClick={() => execCommand('justifyRight')} className="p-2 hover:bg-white hover:text-indigo-600 rounded-lg text-slate-500 transition-all border border-transparent hover:border-slate-200" title="Alinhar à Direita">
           <AlignRight size={17} />
+        </button>
+        <button type="button" onClick={() => execCommand('justifyFull')} className="p-2 hover:bg-white hover:text-indigo-600 rounded-lg text-slate-500 transition-all border border-transparent hover:border-slate-200" title="Justificar">
+          <AlignJustify size={17} />
         </button>
 
         <div className="w-[1px] h-6 bg-slate-200 mx-1" />
