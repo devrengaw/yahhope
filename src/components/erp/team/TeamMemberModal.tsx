@@ -251,6 +251,7 @@ export function TeamMemberModal({ isOpen, onClose, onSave, editingMember }: Team
                 required
               >
                 <option value="volunteer">Voluntário(a)</option>
+                <option value="staff">Equipe Administrativa (Staff)</option>
                 <option value="social_worker">Assistente Social</option>
                 <option value="nurse">Enfermeiro(a)</option>
                 <option value="doctor">Médico(a)</option>

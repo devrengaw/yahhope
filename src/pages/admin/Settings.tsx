@@ -440,7 +440,15 @@ export function Settings() {
       });
 
       setMembers(prev => prev.map(m => (m.id === member.id ? { ...m, role: newRole } : m)));
-      const label = newRole === 'SPONSOR' ? 'Padrinho' : newRole === 'MANTENEDOR' ? 'Mantenedor' : 'Conta do Site';
+      const upperNew = String(newRole).toUpperCase();
+      const label =
+        upperNew === 'SPONSOR' ? 'Padrinho' :
+        upperNew === 'MANTENEDOR' ? 'Mantenedor' :
+        upperNew === 'ADMIN' ? 'Administrador(a)' :
+        upperNew === 'STAFF' ? 'Equipe Administrativa' :
+        upperNew === 'COORDINATOR' ? 'Coordenador(a)' :
+        upperNew === 'VOLUNTEER' ? 'Voluntário(a)' :
+        'Conta do Site';
       sendNotification(
         'Classificação Atualizada',
         `${member.name} agora está classificado(a) como ${label}.`,

@@ -18,7 +18,8 @@ import {
   Repeat,
   ShieldCheck,
   Send,
-  ShoppingCart
+  ShoppingCart,
+  Trash2
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { cn } from '../../lib/utils';
@@ -77,6 +78,7 @@ export function NutritionFinance() {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'completed' | 'pending'>('all');
 
   const fetchData = async () => {
     try {
@@ -242,16 +244,17 @@ export function NutritionFinance() {
       .filter(t => {
         const matchesMonth = selectedMonth === 'all' || (t.date ? t.date.startsWith(selectedMonth) : false);
         const matchesType = filterType === 'all' || t.type === filterType;
+        const matchesStatus = filterStatus === 'all' || t.status === filterStatus;
         const desc = t.description || '';
         const matchesSearch = desc.toLowerCase().includes((searchTerm || '').toLowerCase());
-        return matchesMonth && matchesType && matchesSearch;
+        return matchesMonth && matchesType && matchesStatus && matchesSearch;
       })
       .sort((a, b) => {
         const timeA = new Date(a.date || '').getTime() || 0;
         const timeB = new Date(b.date || '').getTime() || 0;
         return timeB - timeA;
       });
-  }, [transactions, selectedMonth, filterType, searchTerm]);
+  }, [transactions, selectedMonth, filterType, filterStatus, searchTerm]);
 
   const handleSaveTransaction = async (
     newTx: Omit<Transaction, 'id'> & { rulerTarget?: string; id?: string }
@@ -481,9 +484,17 @@ export function NutritionFinance() {
                 </p>
               )}
               {stats.periodPendingIncome > 0 && (
-                <p className="text-[11px] font-bold text-amber-600 mt-1">
-                  + R$ {stats.periodPendingIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pendente de confirmação
-                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterType('income');
+                    setFilterStatus('pending');
+                    handleTabChange('transactions');
+                  }}
+                  className="text-[11px] font-bold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  + R$ {stats.periodPendingIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pendente de confirmação • Confirmar no Extrato →
+                </button>
               )}
               <p className="text-[11px] text-slate-400 font-bold mt-2">
                 Repasses financeiros e entradas próprias do setor
@@ -675,6 +686,19 @@ export function NutritionFinance() {
                         {btn.label}
                       </button>
                     ))}
+                    <div className="h-5 w-px bg-slate-200 mx-1 hidden sm:block" />
+                    <button
+                      type="button"
+                      onClick={() => setFilterStatus(prev => prev === 'pending' ? 'all' : 'pending')}
+                      className={cn(
+                        "px-4 py-2 rounded-xl text-xs font-black transition-all border",
+                        filterStatus === 'pending'
+                          ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+                          : "bg-white text-amber-700 border-amber-200 hover:bg-amber-50"
+                      )}
+                    >
+                      Apenas Pendentes
+                    </button>
                   </div>
                 </div>
 
@@ -811,10 +835,11 @@ export function NutritionFinance() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50/50 text-slate-400 text-[10px] uppercase font-black tracking-widest border-b border-slate-100">
-                      <th className="px-8 py-5">Data / Status</th>
-                      <th className="px-8 py-5">Descrição</th>
-                      <th className="px-8 py-5">Tipo</th>
-                      <th className="px-8 py-5 text-right">Valor</th>
+                      <th className="px-6 py-5">Data / Status</th>
+                      <th className="px-6 py-5">Descrição</th>
+                      <th className="px-6 py-5">Tipo</th>
+                      <th className="px-6 py-5 text-right">Valor</th>
+                      <th className="px-6 py-5 text-right">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50">
@@ -866,7 +891,7 @@ export function NutritionFinance() {
                               )}
                             </div>
                           </td>
-                          <td className="px-8 py-4 text-right">
+                          <td className="px-6 py-4 text-right">
                             {t.currency === 'MZN' ? (
                               <>
                                 <p className="text-lg font-black text-emerald-700">
@@ -882,12 +907,45 @@ export function NutritionFinance() {
                               </p>
                             )}
                           </td>
+                          <td className="px-6 py-4 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleStatus(t.id, t.status)}
+                                className={cn(
+                                  "px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-colors cursor-pointer",
+                                  t.status === 'pending'
+                                    ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
+                                    : "bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200"
+                                )}
+                                title={t.status === 'pending' ? 'Confirmar / Efetivar lançamento' : 'Reabrir como pendente'}
+                              >
+                                {t.status === 'pending' ? 'Efetivar' : 'Efetivado'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (await confirm({
+                                    title: 'Excluir Lançamento',
+                                    message: `Tem certeza que deseja excluir "${t.description}"?`,
+                                    type: 'danger'
+                                  })) {
+                                    await handleDeleteTransaction(t.id);
+                                  }
+                                }}
+                                className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                title="Excluir lançamento"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
                         </tr>
                       );
                     })}
                     {filteredTransactions.length === 0 && (
                       <tr>
-                        <td colSpan={4} className="p-12 text-center text-slate-400 font-medium">Nenhuma transação encontrada.</td>
+                        <td colSpan={5} className="p-12 text-center text-slate-400 font-medium">Nenhuma transação encontrada.</td>
                       </tr>
                     )}
                   </tbody>
