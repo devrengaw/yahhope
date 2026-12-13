@@ -113,6 +113,13 @@ export function TeamMemberModal({ isOpen, onClose, onSave, editingMember }: Team
       ]
     },
     {
+      name: 'Produtos',
+      modules: [
+        { id: 'products', label: 'Acesso ao Módulo Produtos' },
+        { id: 'kits', label: 'Kits (Distribuição & QR Code)' },
+      ]
+    },
+    {
       name: 'Futuro Universitário',
       modules: [
         { id: 'futuro-universitario', label: 'Acesso Completo ao Módulo' },

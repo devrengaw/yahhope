@@ -307,10 +307,11 @@ export async function saveExpenseTransaction(
       type: 'expense',
       category_id: null,
       date: validDate,
-      status: 'completed',
+      status: newExpense.status || 'completed',
       account: newExpense.account || 'Conta Principal',
       expense_type: newExpense.expense_type || 'fixed',
-      recurrence: 'monthly'
+      recurrence: 'monthly',
+      module: moduleName
     };
 
     try {
@@ -677,9 +678,56 @@ export async function fetchModuleTransactions(moduleName: string = 'nutrition'):
     // Itens locais que ainda não estão no banco (ex: salvos offline ou com id local_)
     const pendingLocal = localList.filter(l => !dbIds.has(l.id) && l.id.startsWith('local_'));
 
-    // Atualiza local storage com o que veio do banco + pendentes locais
+    // Tenta sincronizar itens locais pendentes para o Supabase (para que ADM e Prestação de Contas enxerguem)
+    const remainingLocal: Transaction[] = [];
+    for (const localItem of pendingLocal) {
+      const alreadyInDb = txs.some(
+        t =>
+          t.type === localItem.type &&
+          (t.date || '').substring(0, 10) === (localItem.date || '').substring(0, 10) &&
+          Math.abs(Number(t.amount || 0) - Number(localItem.amount || 0)) < 0.01 &&
+          (t.description || '').trim().toLowerCase() === (localItem.description || '').trim().toLowerCase()
+      );
+      if (alreadyInDb) {
+        continue;
+      }
+
+      const syncPayload: any = {
+        description: localItem.description,
+        amount: Number(localItem.amount) || 0,
+        type: localItem.type,
+        category_id: localItem.category_id || null,
+        date: localItem.date,
+        status: localItem.status || 'completed',
+        account: localItem.account || 'Conta Principal',
+        expense_type: localItem.expense_type || 'variable',
+        recurrence: localItem.recurrence || 'none',
+        module: localItem.module || moduleName,
+        notes: localItem.notes || null,
+        currency: localItem.currency || 'BRL',
+        original_amount: localItem.original_amount ?? localItem.amount,
+        exchange_rate: localItem.exchange_rate ?? 1
+      };
+
+      try {
+        const { data: syncedRow, error: syncErr } = await supabase
+          .from('finance_transactions')
+          .insert([syncPayload])
+          .select();
+        if (!syncErr && syncedRow && syncedRow[0]) {
+          txs.push(syncedRow[0]);
+          dbIds.add(syncedRow[0].id);
+        } else {
+          remainingLocal.push(localItem);
+        }
+      } catch {
+        remainingLocal.push(localItem);
+      }
+    }
+
+    // Atualiza local storage com o que veio do banco + pendentes locais não sincronizados
     const merged = [
-      ...pendingLocal,
+      ...remainingLocal,
       ...txs.map(t => {
         // Preserva metadados locais de moeda/notas se o banco não tiver
         const localMatch = localList.find(l => l.id === t.id);

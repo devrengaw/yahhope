@@ -226,9 +226,18 @@ export function Accountability2026() {
       return !yearPrefix || yearPrefix <= '2026';
     };
 
+    const resolveExpenseModule = (t: PublicTx): string => {
+      const m = (t.module || '').trim().toLowerCase();
+      if (m && m !== 'global') return m;
+      const acc = (t.account || '').trim().toLowerCase();
+      if (acc === 'conta projetos' || acc.includes('nutri')) return 'nutrition';
+      if (acc === 'conta comunicação' || acc === 'conta comunicacao') return 'communication';
+      return 'global';
+    };
+
     const periodTxs = transactions.filter(t => matchesPeriod(t.date));
     const externalIncomes = periodTxs.filter(t => t.type === 'income' && !isInternalRepasse(t) && t.status === 'completed');
-    const repasses = periodTxs.filter(t => isInternalRepasse(t));
+    const repasses = periodTxs.filter(t => isInternalRepasse(t) && t.status === 'completed');
     const completedExpenses = periodTxs.filter(t => t.type === 'expense' && t.status === 'completed');
 
     const totalIncome = externalIncomes.reduce((acc, t) => acc + Number(t.amount || 0), 0);
@@ -254,15 +263,14 @@ export function Accountability2026() {
     const cumProjectOwnIncomes = cumExternalIncomes
       .filter(t => isProjectOwnIncomeTransaction(t))
       .reduce((acc, t) => acc + Number(t.amount || 0), 0);
-    const cumRepassed = cumTxs
-      .filter(t => isInternalRepasse(t))
-      .reduce((acc, t) => acc + Number(t.amount || 0), 0);
+    const cumRepassedList = cumTxs.filter(t => isInternalRepasse(t) && t.status === 'completed');
+    const cumRepassed = cumRepassedList.reduce((acc, t) => acc + Number(t.amount || 0), 0);
     const cumCompletedExpenses = cumTxs.filter(t => t.type === 'expense' && t.status === 'completed');
     const cumGlobalExpenses = cumCompletedExpenses
-      .filter(t => !t.module || t.module === 'global')
+      .filter(t => resolveExpenseModule(t) === 'global')
       .reduce((acc, t) => acc + Number(t.amount || 0), 0);
     const cumProjectExpenses = cumCompletedExpenses
-      .filter(t => t.module && t.module !== 'global')
+      .filter(t => resolveExpenseModule(t) !== 'global')
       .reduce((acc, t) => acc + Number(t.amount || 0), 0);
 
     const centralCash = cumCentralIncomes - cumGlobalExpenses - cumRepassed;
@@ -298,7 +306,7 @@ export function Accountability2026() {
         t => isProjectOwnIncomeTransaction(t) && (t.module || '').toLowerCase() === modKeyLower
       );
       const projExpenses = completedExpenses.filter(e => {
-        const m = (e.module || '').toLowerCase();
+        const m = resolveExpenseModule(e);
         const d = (e.description || '').toLowerCase();
         return m === modKeyLower || (moduleKey !== 'nutrition' && moduleKey !== 'communication' && d.includes(nameLower));
       });
@@ -307,6 +315,7 @@ export function Accountability2026() {
         projRepasses.reduce((a, r) => a + Number(r.amount || 0), 0) +
         projOwnIncomes.reduce((a, t) => a + Number(t.amount || 0), 0);
       const spentAmt = projExpenses.reduce((a, e) => a + Number(e.amount || 0), 0);
+      const cashBalance = repassedAmt - spentAmt;
 
       return {
         id: moduleKey,
@@ -315,6 +324,7 @@ export function Accountability2026() {
         category,
         repassedAmt,
         spentAmt,
+        cashBalance,
         investedAmt: Math.max(repassedAmt, spentAmt),
         status: isEn ? 'In progress' : 'Em execução'
       };
@@ -836,7 +846,7 @@ export function Accountability2026() {
                     <p className="text-xs sm:text-sm text-slate-600 font-gotham-light leading-relaxed mb-5">{proj.description}</p>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-4 border border-orange-100 grid grid-cols-2 gap-4">
+                  <div className="bg-white rounded-2xl p-4 border border-orange-100 grid grid-cols-3 gap-3">
                     <div>
                       <span className="text-[10px] font-gotham-bold uppercase tracking-wider text-slate-400 block">
                         {tr('Recursos Repassados', 'Transferred Funds')}
@@ -847,13 +857,26 @@ export function Accountability2026() {
                           : tr('Em consolidação', 'Consolidating')}
                       </span>
                     </div>
-                    <div className="border-l border-orange-100 pl-4">
+                    <div className="border-l border-orange-100 pl-3">
                       <span className="text-[10px] font-gotham-bold uppercase tracking-wider text-slate-400 block">
                         {tr('Despesas Executadas', 'Executed Expenses')}
                       </span>
                       <span className="text-sm sm:text-base font-heading font-black text-slate-900 mt-0.5 block">
                         {showNumbers
                           ? `R$ ${proj.spentAmt.toLocaleString(isEn ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2 })}`
+                          : tr('Em consolidação', 'Consolidating')}
+                      </span>
+                    </div>
+                    <div className="border-l border-orange-100 pl-3">
+                      <span className="text-[10px] font-gotham-bold uppercase tracking-wider text-slate-400 block">
+                        {tr('Em Caixa', 'Cash Balance')}
+                      </span>
+                      <span className={cn(
+                        'text-sm sm:text-base font-heading font-black mt-0.5 block',
+                        proj.cashBalance >= 0 ? 'text-[#C2580E]' : 'text-rose-600'
+                      )}>
+                        {showNumbers
+                          ? `R$ ${proj.cashBalance.toLocaleString(isEn ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2 })}`
                           : tr('Em consolidação', 'Consolidating')}
                       </span>
                     </div>

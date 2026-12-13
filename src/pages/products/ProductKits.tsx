@@ -451,7 +451,7 @@ export function ProductKits() {
             className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
           >
             <UserPlus size={17} />
-            Adicionar Pessoa (Fora da Stripe)
+            Adicionar Pessoa
           </button>
         </div>
       </div>
