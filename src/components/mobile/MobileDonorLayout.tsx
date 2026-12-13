@@ -210,8 +210,12 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
               onClick={() => setIsProfileOpen(true)}
               className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-full hover:bg-slate-100 transition-all cursor-pointer border border-slate-200/80 shadow-xs hover:border-orange-200 shrink-0"
             >
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-orange-100 to-amber-100 border border-orange-200 text-[#F49853] font-black text-xs flex items-center justify-center shadow-xs shrink-0">
-                {user?.name ? user.name[0].toUpperCase() : 'M'}
+              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-orange-100 to-amber-100 border border-orange-200 text-[#F49853] font-black text-xs flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
+                {user?.avatar_url ? (
+                  <img src={user.avatar_url} alt={user.name || 'Avatar'} className="w-full h-full object-cover" />
+                ) : (
+                  user?.name ? user.name[0].toUpperCase() : 'M'
+                )}
               </div>
               <div className="hidden sm:flex lg:hidden xl:flex flex-col text-left">
                 <span className="text-xs font-gotham-bold text-slate-800 max-w-[100px] truncate leading-tight">
@@ -406,8 +410,12 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
 
             {/* Profile Info Header */}
             <div className="p-6 text-center border-b border-slate-100 bg-slate-50/50">
-              <div className="w-16 h-16 rounded-full bg-amber-500 text-white font-black text-xl flex items-center justify-center mx-auto shadow-md shadow-amber-500/20 mb-3">
-                {user?.name ? user.name[0].toUpperCase() : 'A'}
+              <div className="w-16 h-16 rounded-full bg-amber-500 text-white font-black text-xl flex items-center justify-center mx-auto shadow-md shadow-amber-500/20 mb-3 overflow-hidden">
+                {user?.avatar_url ? (
+                  <img src={user.avatar_url} alt={user.name || 'Avatar'} className="w-full h-full object-cover" />
+                ) : (
+                  user?.name ? user.name[0].toUpperCase() : 'A'
+                )}
               </div>
               <h4 className="font-black text-slate-900 text-base">{user?.name || tr('Apoiador YAH Hope', 'YAH Hope Supporter')}</h4>
               <p className="text-xs text-slate-500 mt-0.5">{user?.email}</p>
@@ -461,7 +469,19 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
             </div>
 
             {/* Profile Menu Links */}
-            <div className="p-4 space-y-2 flex-1">
+            <div className="p-4 space-y-2 flex-1 overflow-y-auto">
+              <Link
+                to="/portal/profile"
+                onClick={() => setIsProfileOpen(false)}
+                className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-900 text-white hover:bg-slate-800 transition-all text-xs font-bold shadow-sm"
+              >
+                <div className="flex items-center gap-3">
+                  <User size={18} className="text-amber-400" />
+                  <span>{tr('Editar Meu Perfil', 'Edit My Profile')}</span>
+                </div>
+                <ChevronRight size={16} className="text-slate-400" />
+              </Link>
+
               {canAccessAdminArea && (
                 <Link
                   to={adminAreaRoute}

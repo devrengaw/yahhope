@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   User,
   Shield, 
@@ -7,7 +8,6 @@ import {
   Mail, 
   Phone, 
   Camera, 
-  Fingerprint, 
   Key, 
   Clock, 
   Smartphone, 
@@ -16,21 +16,56 @@ import {
   AlertCircle,
   Save,
   Loader2,
-  Trash2
+  Trash2,
+  Calendar,
+  FileText,
+  MapPin,
+  AlertTriangle,
+  X
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { uploadProfileAvatar } from '../../lib/imageUpload';
 
+function formatCpf(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 11);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+  if (digits.length <= 9) return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+}
+
+function isValidCpf(cpf: string): boolean {
+  const digits = cpf.replace(/\D/g, '');
+  if (!digits) return true; // opcional se vazio
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
+
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += parseInt(digits[i], 10) * (10 - i);
+  let rev = 11 - (sum % 11);
+  if (rev >= 10) rev = 0;
+  if (rev !== parseInt(digits[9], 10)) return false;
+
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += parseInt(digits[i], 10) * (11 - i);
+  rev = 11 - (sum % 11);
+  if (rev >= 10) rev = 0;
+  return rev === parseInt(digits[10], 10);
+}
+
 export function Profile() {
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, deleteAccount } = useAuth();
+  const navigate = useNavigate();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   
   // Profile State
   const [profileInfo, setProfileInfo] = useState({
     name: user?.name || '',
     email: user?.email || '',
-    phone: (user as any)?.phone || '',
-    about: (user as any)?.about || 'Atuando na gestão administrativa do projeto YAH Hope.',
+    phone: user?.phone || '',
+    birth_date: user?.birth_date || '',
+    cpf: user?.cpf ? formatCpf(user.cpf) : '',
+    address: user?.address || '',
+    about: user?.about || '',
     avatar_url: user?.avatar_url || ''
   });
 
@@ -39,15 +74,23 @@ export function Profile() {
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
+  // Delete Account Modal State
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
   useEffect(() => {
     if (user) {
       setProfileInfo(prev => ({
         ...prev,
         name: user.name || prev.name,
         email: user.email || prev.email,
-        phone: (user as any).phone || prev.phone,
-        about: (user as any).about || prev.about,
-        avatar_url: user.avatar_url || prev.avatar_url
+        phone: user.phone ?? prev.phone,
+        birth_date: user.birth_date ?? prev.birth_date,
+        cpf: user.cpf ? formatCpf(user.cpf) : prev.cpf,
+        address: user.address ?? prev.address,
+        about: user.about ?? prev.about,
+        avatar_url: user.avatar_url ?? prev.avatar_url
       }));
     }
   }, [user]);
@@ -60,6 +103,10 @@ export function Profile() {
   });
 
   const handleProfileChange = (field: string, value: string) => {
+    if (field === 'cpf') {
+      setProfileInfo(prev => ({ ...prev, cpf: formatCpf(value) }));
+      return;
+    }
     setProfileInfo(prev => ({ ...prev, [field]: value }));
   };
 
@@ -122,26 +169,68 @@ export function Profile() {
   };
 
   const handleSaveChanges = async () => {
+    const trimmedEmail = profileInfo.email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMessage('Por favor, informe um e-mail válido.');
+      return;
+    }
+
+    if (profileInfo.cpf.trim() && !isValidCpf(profileInfo.cpf)) {
+      setErrorMessage('O CPF informado não é válido. Verifique os dígitos.');
+      return;
+    }
+
     try {
       setIsSaving(true);
       setErrorMessage('');
-      const success = await updateProfile({
+      setSuccessMessage('');
+      const result = await updateProfile({
         name: profileInfo.name.trim(),
+        email: trimmedEmail,
         phone: profileInfo.phone.trim(),
+        birth_date: profileInfo.birth_date || '',
+        cpf: profileInfo.cpf.trim(),
+        address: profileInfo.address.trim(),
         about: profileInfo.about.trim(),
         avatar_url: profileInfo.avatar_url
       });
 
-      if (success) {
-        setSuccessMessage('Perfil atualizado com sucesso!');
-        setTimeout(() => setSuccessMessage(''), 4000);
+      if (result.success) {
+        if (result.emailConfirmationRequired) {
+          setSuccessMessage('Perfil salvo! Enviamos um link de confirmação para o novo e-mail para concluir a alteração.');
+        } else {
+          setSuccessMessage('Perfil atualizado com sucesso!');
+        }
+        setTimeout(() => setSuccessMessage(''), 6000);
       } else {
-        setErrorMessage('Ocorreu um erro ao atualizar os dados.');
+        setErrorMessage(result.error || 'Ocorreu um erro ao atualizar os dados.');
       }
     } catch (err) {
       setErrorMessage('Erro ao salvar alterações.');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR') return;
+
+    try {
+      setIsDeletingAccount(true);
+      setErrorMessage('');
+      const res = await deleteAccount();
+      if (res.success) {
+        setIsDeleteModalOpen(false);
+        navigate('/login', { replace: true });
+      } else {
+        setIsDeleteModalOpen(false);
+        setErrorMessage(res.error || 'Não foi possível excluir a conta.');
+      }
+    } catch (err) {
+      setIsDeleteModalOpen(false);
+      setErrorMessage('Erro inesperado ao excluir a conta.');
+    } finally {
+      setIsDeletingAccount(false);
     }
   };
 
@@ -292,47 +381,91 @@ export function Profile() {
           {/* Settings Content */}
           <div className="lg:col-span-2 space-y-8 text-left">
             {/* Basic Info */}
-            <div className="bg-white rounded-[2.5rem] border border-slate-100 p-10 shadow-2xl shadow-slate-200/50">
+            <div className="bg-white rounded-[2.5rem] border border-slate-100 p-6 sm:p-10 shadow-2xl shadow-slate-200/50">
               <div className="flex items-center gap-3 mb-8 px-2">
                 <User className="text-slate-900" size={24} />
                 <h3 className="text-xl font-black text-slate-900 uppercase tracking-tighter">Informações Básicas</h3>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
                 <div className="space-y-2">
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2">Nome Completo</label>
                   <input 
                     type="text" 
                     value={profileInfo.name} 
                     onChange={(e) => handleProfileChange('name', e.target.value)} 
-                    className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl px-5 py-4 font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-slate-100 transition-all text-sm outline-none" 
+                    className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl px-5 py-4 font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-slate-200 transition-all text-sm outline-none" 
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2">E-mail</label>
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2 flex items-center gap-1.5">
+                    <Mail size={12} /> E-mail
+                  </label>
                   <input 
                     type="email" 
                     value={profileInfo.email} 
-                    readOnly
-                    className="w-full bg-slate-50/50 border-2 border-transparent rounded-2xl px-5 py-4 font-bold text-slate-400 cursor-not-allowed text-sm outline-none" 
+                    onChange={(e) => handleProfileChange('email', e.target.value)}
+                    placeholder="seu@email.com"
+                    className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl px-5 py-4 font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-slate-200 transition-all text-sm outline-none" 
                   />
+                  <p className="text-[10px] text-slate-400 ml-2">Ao alterar o e-mail, um link de confirmação será enviado para o novo endereço.</p>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2">Telefone / WhatsApp</label>
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2 flex items-center gap-1.5">
+                    <Phone size={12} /> Telefone / WhatsApp
+                  </label>
                   <input 
                     type="tel" 
                     placeholder="+55 (11) 99999-9999"
                     value={profileInfo.phone} 
                     onChange={(e) => handleProfileChange('phone', e.target.value)} 
-                    className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl px-5 py-4 font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-slate-100 transition-all text-sm outline-none" 
+                    className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl px-5 py-4 font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-slate-200 transition-all text-sm outline-none" 
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2 flex items-center gap-1.5">
+                    <Calendar size={12} /> Data de Nascimento
+                  </label>
+                  <input 
+                    type="date" 
+                    value={profileInfo.birth_date} 
+                    onChange={(e) => handleProfileChange('birth_date', e.target.value)} 
+                    className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl px-5 py-4 font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-slate-200 transition-all text-sm outline-none" 
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2 flex items-center gap-1.5">
+                    <FileText size={12} /> CPF
+                  </label>
+                  <input 
+                    type="text" 
+                    inputMode="numeric"
+                    maxLength={14}
+                    placeholder="000.000.000-00"
+                    value={profileInfo.cpf} 
+                    onChange={(e) => handleProfileChange('cpf', e.target.value)} 
+                    className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl px-5 py-4 font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-slate-200 transition-all text-sm outline-none" 
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2 flex items-center gap-1.5">
+                    <MapPin size={12} /> Endereço
+                  </label>
+                  <input 
+                    type="text" 
+                    placeholder="Rua, número, bairro, cidade - UF, CEP"
+                    value={profileInfo.address} 
+                    onChange={(e) => handleProfileChange('address', e.target.value)} 
+                    className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl px-5 py-4 font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-slate-200 transition-all text-sm outline-none" 
                   />
                 </div>
                 <div className="md:col-span-2 space-y-2">
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-2">Sobre</label>
                   <textarea 
                     rows={3}
+                    placeholder="Conte um pouco sobre você..."
                     value={profileInfo.about}
                     onChange={(e) => handleProfileChange('about', e.target.value)}
-                    className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl px-5 py-4 font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-slate-100 transition-all text-sm outline-none resize-none"
+                    className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl px-5 py-4 font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-slate-200 transition-all text-sm outline-none resize-none"
                   />
                 </div>
               </div>
@@ -446,9 +579,101 @@ export function Profile() {
                 </div>
               </div>
             </div>
+
+            {/* Danger Zone - Delete Account */}
+            <div className="bg-rose-50/70 rounded-[2.5rem] border border-rose-200 p-6 sm:p-10 shadow-xl shadow-rose-100/40">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+                <div className="flex items-start gap-4">
+                  <div className="p-3.5 bg-rose-100 text-rose-600 rounded-2xl shrink-0">
+                    <AlertTriangle size={24} />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-black text-rose-950 uppercase tracking-tighter">Excluir Minha Conta</h3>
+                    <p className="text-xs text-rose-800/80 font-medium mt-1 leading-relaxed max-w-xl">
+                      Ao excluir sua conta, seus dados de perfil e acesso ao sistema serão removidos permanentemente. Esta ação não pode ser desfeita.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteConfirmText('');
+                    setIsDeleteModalOpen(true);
+                  }}
+                  className="bg-rose-600 hover:bg-rose-700 text-white px-6 py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-rose-200 active:scale-95 shrink-0 cursor-pointer flex items-center gap-2"
+                >
+                  <Trash2 size={16} />
+                  <span>Excluir Conta</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Delete Account Confirmation Modal */}
+      {isDeleteModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-[2rem] max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-100 space-y-6 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-rose-100 text-rose-600 rounded-2xl">
+                  <AlertTriangle size={22} />
+                </div>
+                <div>
+                  <h4 className="font-black text-slate-900 text-lg leading-tight">Confirmar exclusão da conta</h4>
+                  <p className="text-xs text-slate-500 mt-0.5">Ação permanente e irreversível</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isDeletingAccount && setIsDeleteModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Tem certeza de que deseja excluir sua conta (<strong className="text-slate-900">{user?.email}</strong>)? Todos os seus dados de acesso serão apagados permanentemente.
+            </p>
+
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block">
+                Digite <span className="text-rose-600">EXCLUIR</span> para confirmar
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="EXCLUIR"
+                disabled={isDeletingAccount}
+                className="w-full bg-slate-50 border-2 border-slate-200 focus:border-rose-400 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 outline-none transition-colors"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isDeletingAccount}
+                onClick={() => setIsDeleteModalOpen(false)}
+                className="px-5 py-3 rounded-xl font-bold text-xs text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingAccount || deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR'}
+                onClick={handleDeleteAccount}
+                className="px-6 py-3 rounded-xl font-black text-xs uppercase tracking-wider bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-all flex items-center gap-2 cursor-pointer"
+              >
+                {isDeletingAccount ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                <span>{isDeletingAccount ? 'Excluindo...' : 'Excluir Permanentemente'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

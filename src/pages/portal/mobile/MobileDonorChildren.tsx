@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { usePatients } from '../../../contexts/PatientContext';
-import { useImpact, isChildSpecificImpactItem, isImpactItemForSponsoredChild } from '../../../contexts/ImpactContext';
+import { useImpact, isChildSpecificImpactItem, isImpactItemForSponsoredChild, ImpactFeedItem } from '../../../contexts/ImpactContext';
 import { sponsorshipService, ChildSponsorshipDetail, PendingSponsorshipRenewal } from '../../../services/sponsorshipService';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLanguage } from '../../../contexts/LanguageContext';
@@ -257,6 +257,7 @@ export function MobileDonorChildren() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedChild, setSelectedChild] = useState<any | null>(null);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; name: string } | null>(null);
+  const [selectedImpactUpdate, setSelectedImpactUpdate] = useState<ImpactFeedItem | null>(null);
   const [myChildren, setMyChildren] = useState<ChildSponsorshipDetail[]>([]);
   const [isLoadingChildren, setIsLoadingChildren] = useState(true);
   const [renewalNotices, setRenewalNotices] = useState<PendingSponsorshipRenewal[]>([]);
@@ -271,7 +272,9 @@ export function MobileDonorChildren() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (zoomedPhoto) {
+        if (selectedImpactUpdate) {
+          setSelectedImpactUpdate(null);
+        } else if (zoomedPhoto) {
           setZoomedPhoto(null);
         } else if (selectedChild) {
           setSelectedChild(null);
@@ -280,7 +283,7 @@ export function MobileDonorChildren() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [zoomedPhoto, selectedChild]);
+  }, [selectedImpactUpdate, zoomedPhoto, selectedChild]);
 
   const refreshChildren = async () => {
     setIsLoadingChildren(true);
@@ -1093,10 +1096,8 @@ export function MobileDonorChildren() {
                       {childUpdates.map(upd => (
                         <div
                           key={upd.id}
-                          onClick={() => upd.img_url && setZoomedPhoto({ url: upd.img_url, name: upd.title || child.name })}
-                          className={`p-3 bg-orange-50/40 border border-orange-100 rounded-xl space-y-1.5 transition-all ${
-                            upd.img_url ? 'cursor-pointer hover:border-orange-300 hover:bg-orange-50/70 group' : ''
-                          }`}
+                          onClick={() => setSelectedImpactUpdate(upd)}
+                          className="p-3 bg-orange-50/40 border border-orange-100 rounded-xl space-y-1.5 transition-all cursor-pointer hover:border-orange-300 hover:bg-orange-50/70 group"
                         >
                           <div className="flex items-center justify-between text-[10px] text-slate-500 font-gotham-medium">
                             <span className="font-gotham-bold text-slate-800">{upd.title}</span>
@@ -1328,6 +1329,60 @@ export function MobileDonorChildren() {
                 {tr('Acessar Minhas Crianças', 'Access My Children')}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Popup de Detalhes da Atualização de Impacto (Texto + Foto Ampliada) */}
+      {selectedImpactUpdate && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setSelectedImpactUpdate(null)}
+        >
+          <div
+            className="relative bg-white rounded-[1.75rem] sm:rounded-[2rem] max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 p-5 sm:p-7 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-gotham-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200 flex items-center gap-1">
+                  <Heart size={10} fill="currentColor" className="text-[#F49853]" />
+                  {tr('Exclusivo do Padrinho', 'Sponsor Exclusive')}
+                  {selectedImpactUpdate.child || selectedChild?.name ? ` • ${selectedImpactUpdate.child || selectedChild?.name}` : ''}
+                </span>
+                <span className="text-xs text-slate-400 font-medium">
+                  {selectedImpactUpdate.created_at
+                    ? new Date(selectedImpactUpdate.created_at).toLocaleDateString(isEn ? 'en-US' : 'pt-BR')
+                    : (selectedImpactUpdate.date || '')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedImpactUpdate(null)}
+                className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition-all cursor-pointer shrink-0"
+                title={tr('Fechar (Esc)', 'Close (Esc)')}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <h3 className="text-lg sm:text-xl font-heading font-black text-slate-900 leading-snug">
+              {selectedImpactUpdate.title}
+            </h3>
+
+            {selectedImpactUpdate.img_url && (
+              <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center">
+                <img
+                  src={selectedImpactUpdate.img_url}
+                  alt={selectedImpactUpdate.title}
+                  className="w-full max-h-[55vh] object-contain select-none"
+                />
+              </div>
+            )}
+
+            <p className="text-sm sm:text-[15px] text-slate-700 font-gotham-light leading-relaxed whitespace-pre-line">
+              {selectedImpactUpdate.content}
+            </p>
           </div>
         </div>
       )}

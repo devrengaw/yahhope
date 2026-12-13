@@ -4,6 +4,44 @@ export interface ImageUploadOptions {
   maxWidth?: number;
   maxHeight?: number;
   quality?: number;
+  maxSizeBytes?: number;
+}
+
+function encodeCanvasWithTargetSize(
+  canvas: HTMLCanvasElement,
+  initialQuality: number,
+  maxSizeBytes?: number
+): string {
+  const tryFormat = (mime: 'image/webp' | 'image/jpeg', q: number): string | null => {
+    try {
+      const dataUrl = canvas.toDataURL(mime, q);
+      if (mime === 'image/webp' && !dataUrl.startsWith('data:image/webp')) {
+        return null;
+      }
+      return dataUrl;
+    } catch {
+      return null;
+    }
+  };
+
+  const qualities = maxSizeBytes
+    ? [initialQuality, Math.min(initialQuality, 0.7), 0.58, 0.45, 0.35]
+    : [initialQuality];
+
+  let bestResult = '';
+  for (const q of qualities) {
+    const webp = tryFormat('image/webp', q);
+    const candidate = webp || tryFormat('image/jpeg', q) || '';
+    bestResult = candidate;
+    if (!maxSizeBytes || !candidate) break;
+    // Approximate decoded byte length from base64 length
+    const base64Part = candidate.split(',')[1] || '';
+    const approxBytes = Math.ceil((base64Part.length * 3) / 4);
+    if (approxBytes <= maxSizeBytes) {
+      break;
+    }
+  }
+  return bestResult;
 }
 
 /**
@@ -14,7 +52,7 @@ export async function optimizeImageFile(
   file: File,
   options: ImageUploadOptions = {}
 ): Promise<string> {
-  const { maxWidth = 1600, maxHeight = 1600, quality = 0.85 } = options;
+  const { maxWidth = 1600, maxHeight = 1600, quality = 0.85, maxSizeBytes } = options;
 
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -45,19 +83,8 @@ export async function optimizeImageFile(
         // Draw and compress image
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Try WebP first for great compression, fallback to JPEG
-        try {
-          const webpData = canvas.toDataURL('image/webp', quality);
-          if (webpData.startsWith('data:image/webp')) {
-            resolve(webpData);
-            return;
-          }
-        } catch {
-          // fallback
-        }
-
-        const jpegData = canvas.toDataURL('image/jpeg', quality);
-        resolve(jpegData);
+        const compressed = encodeCanvasWithTargetSize(canvas, quality, maxSizeBytes);
+        resolve(compressed || (e.target?.result as string));
       };
 
       img.src = e.target?.result as string;
@@ -120,11 +147,12 @@ export async function uploadProfileAvatar(
   file: File,
   userId: string
 ): Promise<string> {
-  // Heavy optimization for user profile avatar: max 500x500, quality 0.82
+  // Heavy optimization for user profile avatar: max 400x400, target <= 85KB
   const optimizedDataUrl = await optimizeImageFile(file, {
-    maxWidth: 500,
-    maxHeight: 500,
-    quality: 0.82
+    maxWidth: 400,
+    maxHeight: 400,
+    quality: 0.78,
+    maxSizeBytes: 85 * 1024
   });
 
   // Attempt Supabase storage upload if bucket exists

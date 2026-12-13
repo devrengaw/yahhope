@@ -539,6 +539,7 @@ export default function App() {
                                                 <Route path="/messages" element={<PortalMessages />} />
                                                 <Route path="/gifts" element={<PortalGifts />} />
                                                 <Route path="/kits" element={<PortalKits />} />
+                                                <Route path="/profile" element={<Profile />} />
                                                 <Route path="/impact" element={<MobileDonorHome />} />
                                                 <Route path="*" element={<Navigate to="/portal/dashboard" replace />} />
                                               </Routes>
@@ -546,7 +547,8 @@ export default function App() {
                                           </ProtectedRoute>
                                         } />
 
-                                        {/* Alias /app routes */}
+                                        {/* Alias /profile and /app routes */}
+                                        <Route path="/profile" element={<Navigate to="/portal/profile" replace />} />
                                         <Route path="/app/*" element={<Navigate to="/portal/dashboard" replace />} />
                                         
                                         <Route path="*" element={<Navigate to="/" replace />} />

@@ -493,7 +493,7 @@ export function WorkspaceSidebar({ isMobileOpen = false, onClose }: WorkspaceSid
 
         <div className="flex items-center justify-between gap-2">
           <NavLink 
-            to="/profile" 
+            to="/admin/profile" 
             onClick={onClose}
             className="flex items-center gap-2 min-w-0 flex-1 hover:opacity-90 transition-opacity"
             title="Ir para o meu perfil"

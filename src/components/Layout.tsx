@@ -450,7 +450,7 @@ export function Layout({ children, module }: { children: React.ReactNode, module
           {/* Bottom Logout & Profile in Primary Sidebar */}
           <div className="mt-auto flex flex-col items-center gap-3 pt-4 border-t border-white/20 w-full px-2 shrink-0">
             <Link 
-              to="/profile" 
+              to="/admin/profile" 
               title={user?.name || 'Meu Perfil'} 
               className="w-10 h-10 rounded-xl bg-white/20 hover:bg-white/30 text-white flex items-center justify-center font-bold text-xs transition-all shadow-xs"
             >
@@ -754,7 +754,7 @@ export function Layout({ children, module }: { children: React.ReactNode, module
           </nav>
 
           <div className="p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] border-t border-white/20 shrink-0 space-y-2">
-            <Link to="/profile" onClick={() => setIsMobileMenuOpen(false)} className={cn("flex items-center gap-3 w-full p-2 rounded-xl transition-colors group", theme.avatarBg)}>
+            <Link to="/admin/profile" onClick={() => setIsMobileMenuOpen(false)} className={cn("flex items-center gap-3 w-full p-2 rounded-xl transition-colors group", theme.avatarBg)}>
               <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold overflow-hidden">
                 {user?.avatar_url ? (
                   <img src={user.avatar_url} alt={user.name} className="w-full h-full object-cover" />

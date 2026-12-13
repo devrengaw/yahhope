@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
-import { useImpact, canSupporterViewImpactItem, isChildSpecificImpactItem } from '../../../contexts/ImpactContext';
+import { useImpact, canSupporterViewImpactItem, isChildSpecificImpactItem, ImpactFeedItem } from '../../../contexts/ImpactContext';
 import { useFundraising } from '../../../contexts/FundraisingContext';
 import { useBlog } from '../../../contexts/BlogContext';
 import { usePatients } from '../../../contexts/PatientContext';
@@ -86,7 +86,7 @@ export function MobileDonorHome() {
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [isAppInstalled, setIsAppInstalled] = useState(() => getPwaInstallState().isInstalled);
   const [impactFilter, setImpactFilter] = useState<'all' | 'general' | 'children'>('all');
-  const [zoomedImpactPhoto, setZoomedImpactPhoto] = useState<{ url: string; title: string } | null>(null);
+  const [selectedImpactItem, setSelectedImpactItem] = useState<ImpactFeedItem | null>(null);
 
   useEffect(() => {
     return subscribePwaInstall(() => {
@@ -95,15 +95,15 @@ export function MobileDonorHome() {
   }, []);
 
   useEffect(() => {
-    if (!zoomedImpactPhoto) return;
+    if (!selectedImpactItem) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setZoomedImpactPhoto(null);
+        setSelectedImpactItem(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [zoomedImpactPhoto]);
+  }, [selectedImpactItem]);
 
   const fetchCommitments = () => {
     sponsorshipService.getSupporterCommitments(user?.id, user?.email, user?.name)
@@ -971,10 +971,8 @@ export function MobileDonorHome() {
                   return (
                     <div
                       key={item.id}
-                      onClick={() => item.img_url && setZoomedImpactPhoto({ url: item.img_url, title: item.title })}
-                      className={`bg-white p-5 rounded-[1.75rem] border border-slate-200/80 shadow-xs space-y-2 hover:border-slate-300 hover:shadow-sm transition-all ${
-                        item.img_url ? 'cursor-pointer group' : ''
-                      }`}
+                      onClick={() => setSelectedImpactItem(item)}
+                      className="bg-white p-5 rounded-[1.75rem] border border-slate-200/80 shadow-xs space-y-2 hover:border-slate-300 hover:shadow-sm transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         {isChildUpdate ? (
@@ -1152,40 +1150,61 @@ export function MobileDonorHome() {
         onClose={() => setIsInstallModalOpen(false)}
       />
 
-      {/* Lightbox / Foto Ampliada da Atualização de Impacto */}
-      {zoomedImpactPhoto && (
+      {/* Popup de Detalhes da Atualização de Impacto (Texto + Foto Ampliada) */}
+      {selectedImpactItem && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-fade-in"
-          onClick={() => setZoomedImpactPhoto(null)}
+          className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setSelectedImpactItem(null)}
         >
           <div
-            className="relative max-w-3xl max-h-[92vh] w-full flex flex-col items-center"
+            className="relative bg-white rounded-[1.75rem] sm:rounded-[2rem] max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 p-5 sm:p-7 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-full flex items-center justify-between pb-3 text-white gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <TrendingUp size={18} className="text-emerald-400 shrink-0" />
-                <h3 className="text-base sm:text-lg font-heading font-black tracking-tight truncate">
-                  {zoomedImpactPhoto.title}
-                </h3>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                {isChildSpecificImpactItem(selectedImpactItem) ? (
+                  <span className="text-[10px] font-gotham-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200 flex items-center gap-1">
+                    <Heart size={10} fill="currentColor" className="text-[#F49853]" />
+                    {tr('Exclusivo do Padrinho', 'Sponsor Exclusive')}{selectedImpactItem.child ? ` • ${selectedImpactItem.child}` : ''}
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-gotham-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-100">
+                    {selectedImpactItem.type === 'project' ? tr('Projeto', 'Project') : tr('Atualização Geral • Todos Apoiadores', 'General Update • All Supporters')}
+                  </span>
+                )}
+                <span className="text-xs text-slate-400 font-medium">
+                  {selectedImpactItem.created_at
+                    ? new Date(selectedImpactItem.created_at).toLocaleDateString(isEn ? 'en-US' : 'pt-BR')
+                    : (selectedImpactItem.date || '')}
+                </span>
               </div>
               <button
                 type="button"
-                onClick={() => setZoomedImpactPhoto(null)}
-                className="p-2 rounded-full bg-white/10 hover:bg-white/25 text-white transition-all cursor-pointer shrink-0"
+                onClick={() => setSelectedImpactItem(null)}
+                className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition-all cursor-pointer shrink-0"
                 title={tr('Fechar (Esc)', 'Close (Esc)')}
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
-            <div className="relative rounded-2xl overflow-hidden border border-white/15 shadow-2xl bg-slate-900 max-h-[82vh] flex items-center justify-center">
-              <img
-                src={zoomedImpactPhoto.url}
-                alt={zoomedImpactPhoto.title}
-                className="max-h-[80vh] w-auto max-w-full object-contain rounded-xl select-none"
-              />
-            </div>
+            <h3 className="text-lg sm:text-xl font-heading font-black text-slate-900 leading-snug">
+              {selectedImpactItem.title}
+            </h3>
+
+            {selectedImpactItem.img_url && (
+              <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center">
+                <img
+                  src={selectedImpactItem.img_url}
+                  alt={selectedImpactItem.title}
+                  className="w-full max-h-[55vh] object-contain select-none"
+                />
+              </div>
+            )}
+
+            <p className="text-sm sm:text-[15px] text-slate-700 font-gotham-light leading-relaxed whitespace-pre-line">
+              {selectedImpactItem.content}
+            </p>
           </div>
         </div>
       )}

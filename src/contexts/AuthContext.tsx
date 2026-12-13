@@ -15,6 +15,26 @@ export interface User {
   avatar_url?: string;
   phone?: string;
   about?: string;
+  birth_date?: string;
+  cpf?: string;
+  address?: string;
+}
+
+export interface ProfileUpdatePayload {
+  name?: string;
+  email?: string;
+  phone?: string;
+  avatar_url?: string;
+  about?: string;
+  birth_date?: string;
+  cpf?: string;
+  address?: string;
+}
+
+export interface ProfileUpdateResult {
+  success: boolean;
+  emailConfirmationRequired?: boolean;
+  error?: string;
 }
 
 interface AuthContextType {
@@ -25,7 +45,8 @@ interface AuthContextType {
   registerWithEmail: (name: string, email: string, password?: string, consents?: { communication?: boolean; privacy?: boolean }) => Promise<{ success: boolean; error?: string }>;
   sendPasswordResetEmail: (email: string) => Promise<boolean>;
   logout: () => Promise<void>;
-  updateProfile: (updates: { name?: string; phone?: string; avatar_url?: string; about?: string }) => Promise<boolean>;
+  updateProfile: (updates: ProfileUpdatePayload) => Promise<ProfileUpdateResult>;
+  deleteAccount: () => Promise<{ success: boolean; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -60,9 +81,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     initializeAuth();
 
-    // Listen for auth changes (e.g. login, logout, Google OAuth callback)
+    // Listen for auth changes (e.g. login, logout, Google OAuth callback, email/profile update)
     const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_IN' && session) {
+      if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session) {
         await handleSessionUser(session.user);
       } else if (event === 'SIGNED_OUT') {
         setUser(null);
@@ -119,12 +140,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const handleSessionUser = async (authUser: any) => {
     try {
-      // 1. Fetch user from our public.users table (case insensitive) + overrides from site_settings
+      // 1. Fetch user from our public.users table (by id or email) + overrides from site_settings
       const [{ data: publicUsersRows }, overridesMap] = await Promise.all([
         supabase
           .from('users')
           .select('*')
-          .ilike('email', authUser.email),
+          .or(`id.eq.${authUser.id},email.ilike.${authUser.email}`),
         fetchUserAccessOverrides()
       ]);
 
@@ -182,7 +203,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // 2.1 Vincula retroativamente doações e apadrinhamentos feitos deslogado com o mesmo e-mail
+      // 2.1 Sincroniza email se alterado no Auth e vincula retroativamente doações e apadrinhamentos
+      if (finalUser?.id === authUser.id && authUser.email && finalUser.email?.toLowerCase() !== authUser.email.toLowerCase()) {
+        supabase
+          .from('users')
+          .update({ email: authUser.email })
+          .eq('id', authUser.id)
+          .then(({ error: syncEmailErr }) => {
+            if (!syncEmailErr) finalUser.email = authUser.email;
+          });
+      }
+
       if (finalUser?.email && finalUser?.id) {
         const cleanUserEmail = finalUser.email.toLowerCase().trim();
         Promise.all([
@@ -210,6 +241,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const avatarImg = finalUser?.avatar_url || finalUser?.avatar || authUser.user_metadata?.avatar_url;
       const phoneVal = savedOverride?.phone || finalUser?.phone || authUser.user_metadata?.phone;
       const aboutVal = finalUser?.about || authUser.user_metadata?.about;
+      const birthDateVal = finalUser?.birth_date || authUser.user_metadata?.birth_date;
+      const cpfVal = finalUser?.cpf || authUser.user_metadata?.cpf;
+      const addressVal = finalUser?.address || authUser.user_metadata?.address;
 
       const overridePerms = Array.isArray(savedOverride?.permissions) && savedOverride!.permissions!.length > 0
         ? savedOverride!.permissions!
@@ -226,13 +260,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const contextUser: User = {
         id: finalUser?.id || authUser.id,
         name: savedOverride?.name || finalUser?.name || authUser.user_metadata?.full_name || authUser.email,
-        email: finalUser?.email || authUser.email,
+        email: authUser.email || finalUser?.email,
         role: roleStr,
         permissions: resolvedPermissions,
         avatar: avatarImg || (finalUser?.name ? finalUser.name[0].toUpperCase() : 'U'),
         avatar_url: avatarImg || undefined,
         phone: phoneVal || undefined,
-        about: aboutVal || undefined
+        about: aboutVal || undefined,
+        birth_date: birthDateVal || undefined,
+        cpf: cpfVal || undefined,
+        address: addressVal || undefined
       };
 
       setUser(contextUser);
@@ -406,70 +443,159 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   };
 
-  const updateProfile = async (updates: { name?: string; phone?: string; avatar_url?: string; about?: string }): Promise<boolean> => {
-    if (!user) return false;
+  const updateProfile = async (updates: ProfileUpdatePayload): Promise<ProfileUpdateResult> => {
+    if (!user) return { success: false, error: 'Usuário não autenticado.' };
 
-    // Immediately update local state for responsive UI
-    setUser(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        name: updates.name !== undefined ? updates.name : prev.name,
-        phone: updates.phone !== undefined ? updates.phone : prev.phone,
-        avatar_url: updates.avatar_url !== undefined ? updates.avatar_url : prev.avatar_url,
-        avatar: updates.avatar_url !== undefined ? updates.avatar_url : prev.avatar,
-        about: updates.about !== undefined ? updates.about : prev.about
-      };
-    });
+    let emailConfirmationRequired = false;
+    let resolvedEmail = user.email;
 
     try {
+      // 1. Se o e-mail foi alterado, solicitar atualização no Supabase Auth
+      const normalizedNewEmail = updates.email?.trim().toLowerCase();
+      const normalizedCurrentEmail = user.email?.trim().toLowerCase();
+
+      if (normalizedNewEmail && normalizedNewEmail !== normalizedCurrentEmail) {
+        const { data: emailAuthData, error: emailError } = await supabase.auth.updateUser({
+          email: normalizedNewEmail
+        });
+
+        if (emailError) {
+          return {
+            success: false,
+            error: emailError.message || 'Não foi possível atualizar o e-mail.'
+          };
+        }
+
+        if (emailAuthData?.user?.email?.toLowerCase() === normalizedNewEmail) {
+          resolvedEmail = normalizedNewEmail;
+        } else {
+          emailConfirmationRequired = true;
+        }
+      }
+
+      // 2. Atualizar estado local imediatamente para UI responsiva
+      setUser(prev => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          name: updates.name !== undefined ? updates.name : prev.name,
+          email: resolvedEmail,
+          phone: updates.phone !== undefined ? updates.phone : prev.phone,
+          avatar_url: updates.avatar_url !== undefined ? updates.avatar_url : prev.avatar_url,
+          avatar: updates.avatar_url !== undefined ? updates.avatar_url : prev.avatar,
+          about: updates.about !== undefined ? updates.about : prev.about,
+          birth_date: updates.birth_date !== undefined ? updates.birth_date : prev.birth_date,
+          cpf: updates.cpf !== undefined ? updates.cpf : prev.cpf,
+          address: updates.address !== undefined ? updates.address : prev.address
+        };
+      });
+
       const dbPayload: Record<string, any> = {};
       if (updates.name !== undefined) dbPayload.name = updates.name;
+      if (resolvedEmail !== user.email) dbPayload.email = resolvedEmail;
       if (updates.phone !== undefined) dbPayload.phone = updates.phone;
       if (updates.avatar_url !== undefined) {
         dbPayload.avatar_url = updates.avatar_url;
         dbPayload.avatar = updates.avatar_url;
       }
       if (updates.about !== undefined) dbPayload.about = updates.about;
+      if (updates.birth_date !== undefined) dbPayload.birth_date = updates.birth_date || null;
+      if (updates.cpf !== undefined) dbPayload.cpf = updates.cpf || null;
+      if (updates.address !== undefined) dbPayload.address = updates.address || null;
 
-      // Update public.users table
-      const { error } = await supabase
-        .from('users')
-        .update(dbPayload)
-        .eq('id', user.id);
-
-      if (error) {
-        console.warn('Could not update users table directly, attempting email match:', error);
-        await supabase
+      // 3. Atualizar tabela public.users (com fallback caso colunas extras ainda não tenham sido migradas)
+      if (Object.keys(dbPayload).length > 0) {
+        const { error } = await supabase
           .from('users')
           .update(dbPayload)
-          .eq('email', user.email);
+          .eq('id', user.id);
+
+        if (error) {
+          console.warn('Erro ao atualizar public.users com payload completo, tentando fallback:', error);
+          const fallbackPayload: Record<string, any> = {};
+          if (dbPayload.name !== undefined) fallbackPayload.name = dbPayload.name;
+          if (dbPayload.email !== undefined) fallbackPayload.email = dbPayload.email;
+          if (dbPayload.phone !== undefined) fallbackPayload.phone = dbPayload.phone;
+          if (dbPayload.avatar_url !== undefined) {
+            fallbackPayload.avatar_url = dbPayload.avatar_url;
+            fallbackPayload.avatar = dbPayload.avatar;
+          }
+          if (dbPayload.about !== undefined) fallbackPayload.about = dbPayload.about;
+
+          if (Object.keys(fallbackPayload).length > 0) {
+            const { error: fallbackErr } = await supabase
+              .from('users')
+              .update(fallbackPayload)
+              .eq('id', user.id);
+            if (fallbackErr) {
+              await supabase
+                .from('users')
+                .update(fallbackPayload)
+                .eq('email', user.email);
+            }
+          }
+        }
       }
 
-      // Also update auth user metadata (always works even if SQL columns don't exist yet)
+      // 4. Atualizar user_metadata no Supabase Auth (garante persistência mesmo sem migração SQL)
       try {
         const metaUpdates: Record<string, any> = {};
         if (updates.name !== undefined) metaUpdates.full_name = updates.name;
         if (updates.avatar_url !== undefined) metaUpdates.avatar_url = updates.avatar_url;
         if (updates.phone !== undefined) metaUpdates.phone = updates.phone;
         if (updates.about !== undefined) metaUpdates.about = updates.about;
+        if (updates.birth_date !== undefined) metaUpdates.birth_date = updates.birth_date;
+        if (updates.cpf !== undefined) metaUpdates.cpf = updates.cpf;
+        if (updates.address !== undefined) metaUpdates.address = updates.address;
 
-        await supabase.auth.updateUser({
-          data: metaUpdates
-        });
+        if (Object.keys(metaUpdates).length > 0) {
+          await supabase.auth.updateUser({ data: metaUpdates });
+        }
       } catch (metaErr) {
         console.warn('Could not update user metadata:', metaErr);
       }
 
-      return true;
-    } catch (err) {
+      return { success: true, emailConfirmationRequired };
+    } catch (err: any) {
       console.error('Error updating user profile:', err);
-      return false;
+      return { success: false, error: err?.message || 'Erro ao atualizar perfil.' };
+    }
+  };
+
+  const deleteAccount = async (): Promise<{ success: boolean; error?: string }> => {
+    if (!user) return { success: false, error: 'Usuário não autenticado.' };
+
+    try {
+      const { data, error } = await supabase.functions.invoke('delete-user', {
+        body: { id: user.id }
+      });
+
+      if (error || !data?.success) {
+        // Fallback: se a Edge Function falhar por algum motivo, tenta deletar o registro em public.users via RLS
+        const { error: rlsDeleteError } = await supabase
+          .from('users')
+          .delete()
+          .eq('id', user.id);
+
+        if (rlsDeleteError) {
+          return {
+            success: false,
+            error: data?.error || error?.message || rlsDeleteError.message || 'Não foi possível excluir a conta.'
+          };
+        }
+      }
+
+      await supabase.auth.signOut();
+      setUser(null);
+      return { success: true };
+    } catch (err: any) {
+      console.error('Erro ao excluir conta:', err);
+      return { success: false, error: err?.message || 'Erro inesperado ao excluir a conta.' };
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, loginWithEmail, loginWithGoogle, registerWithEmail, sendPasswordResetEmail, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, loading, loginWithEmail, loginWithGoogle, registerWithEmail, sendPasswordResetEmail, logout, updateProfile, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   );
