@@ -20,7 +20,9 @@ import {
   QrCode,
   Layers,
   Target,
-  Tag
+  Tag,
+  Camera,
+  X
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { SEO } from '../../components/common/SEO';
@@ -90,6 +92,17 @@ export function Accountability2026() {
   const [loading, setLoading] = useState(true);
   const [selectedYear, setSelectedYear] = useState<'2026' | 'all'>('2026');
   const [translationRevision, setTranslationRevision] = useState(0);
+  const [selectedPhoto, setSelectedPhoto] = useState<{ src: string; alt: string } | null>(null);
+
+  const galleryPhotos = [
+    { src: '/images/prestacao2026/nutri-1.jpg', alt: tr('Atendimento nutricional na Casa Nutri — Moçambique', 'Nutritional care at Casa Nutri — Mozambique') },
+    { src: '/images/prestacao2026/nutri-2.jpg', alt: tr('Criança e mãe acompanhadas pela equipe YAH Hope', 'Child and mother cared for by the YAH Hope team') },
+    { src: '/images/prestacao2026/nutri-3.jpg', alt: tr('Avaliação clínica e acompanhamento infantil', 'Clinical evaluation and child monitoring') },
+    { src: '/images/prestacao2026/nutri-4.jpg', alt: tr('Acolhimento e cuidado diário às famílias', 'Daily care and support for families') },
+    { src: '/images/prestacao2026/nutri-5.jpg', alt: tr('Medição nutricional (MUAC) na Casa Nutri', 'Nutritional MUAC measurement at Casa Nutri') },
+    { src: '/images/prestacao2026/nutri-6.jpg', alt: tr('Entrega de multivitamínicos e suplementação infantil', 'Delivery of multivitamins and child supplementation') },
+    { src: '/images/prestacao2026/nutri-7.jpg', alt: tr('Família atendida pelo programa de nutrição infantil', 'Family cared for by the child nutrition program') }
+  ];
 
   useEffect(() => {
     if (!isEn) return;
@@ -983,6 +996,52 @@ export function Accountability2026() {
           </section>
         )}
 
+        {/* GALERIA DE IMPACTO REAL (FOTOS EM CAMPO) */}
+        <section className="bg-white rounded-3xl p-6 sm:p-10 border border-orange-100 shadow-xl shadow-orange-950/5 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-orange-100 pb-6">
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-gotham-bold uppercase tracking-wider bg-orange-50 text-[#C2580E] border border-orange-200/80 mb-2">
+                <Camera size={12} className="text-[#F49853]" /> {tr('Impacto Real em Campo', 'Real Impact in the Field')}
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-heading font-black text-slate-900 tracking-tight">
+                {tr('Rostos da Esperança na Casa Nutri', 'Faces of Hope at Casa Nutri')}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 font-gotham-light mt-1">
+                {tr(
+                  'Registros reais dos atendimentos clínicos, medições nutricionais, suplementação e cuidado às crianças e mães em Moçambique.',
+                  'Real moments of clinical care, nutritional measurements, supplementation, and support for children and mothers in Mozambique.'
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            {galleryPhotos.map((photo, idx) => (
+              <button
+                key={photo.src}
+                type="button"
+                onClick={() => setSelectedPhoto(photo)}
+                className={cn(
+                  'group relative overflow-hidden rounded-2xl border border-orange-100 bg-[#FFFBF7] shadow-sm hover:shadow-xl transition-all duration-300 cursor-pointer text-left',
+                  idx === 0 ? 'col-span-2 row-span-2 aspect-[4/3] sm:aspect-auto sm:h-full' : 'aspect-[3/4]'
+                )}
+              >
+                <img
+                  src={photo.src}
+                  alt={photo.alt}
+                  loading="lazy"
+                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-3">
+                  <span className="text-[11px] font-gotham-bold text-white leading-snug line-clamp-2">
+                    {photo.alt}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
         {/* VISÃO 2027 & NOSSAS METAS (APÓS OS VALORES) */}
         <section className="bg-gradient-to-br from-orange-50/80 via-[#FFFBF7] to-amber-50/60 rounded-3xl p-6 sm:p-10 border border-orange-200/70 shadow-sm space-y-6">
           <div className="space-y-2 max-w-3xl">
@@ -1099,6 +1158,36 @@ export function Accountability2026() {
       </main>
 
       <PublicFooter />
+
+      {/* Lightbox da Galeria */}
+      {selectedPhoto && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={() => setSelectedPhoto(null)}
+        >
+          <div
+            className="relative max-w-3xl w-full bg-white rounded-3xl overflow-hidden shadow-2xl border border-orange-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedPhoto(null)}
+              className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center transition-colors cursor-pointer"
+              aria-label={tr('Fechar foto', 'Close photo')}
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={selectedPhoto.src}
+              alt={selectedPhoto.alt}
+              className="w-full max-h-[80vh] object-contain bg-slate-950"
+            />
+            <div className="p-4 bg-[#FFFBF7] border-t border-orange-100 text-xs sm:text-sm font-gotham-bold text-slate-800">
+              {selectedPhoto.alt}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
