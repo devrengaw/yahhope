@@ -22,7 +22,9 @@ import {
   Target,
   Tag,
   Camera,
-  X
+  X,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { SEO } from '../../components/common/SEO';
@@ -93,16 +95,60 @@ export function Accountability2026() {
   const [selectedYear, setSelectedYear] = useState<'2026' | 'all'>('2026');
   const [translationRevision, setTranslationRevision] = useState(0);
   const [selectedPhoto, setSelectedPhoto] = useState<{ src: string; alt: string } | null>(null);
+  const [carouselIdx, setCarouselIdx] = useState(0);
 
   const galleryPhotos = [
-    { src: '/images/prestacao2026/nutri-1.jpg', alt: tr('Atendimento nutricional na Casa Nutri — Moçambique', 'Nutritional care at Casa Nutri — Mozambique') },
-    { src: '/images/prestacao2026/nutri-2.jpg', alt: tr('Criança e mãe acompanhadas pela equipe YAH Hope', 'Child and mother cared for by the YAH Hope team') },
-    { src: '/images/prestacao2026/nutri-3.jpg', alt: tr('Avaliação clínica e acompanhamento infantil', 'Clinical evaluation and child monitoring') },
-    { src: '/images/prestacao2026/nutri-4.jpg', alt: tr('Acolhimento e cuidado diário às famílias', 'Daily care and support for families') },
-    { src: '/images/prestacao2026/nutri-5.jpg', alt: tr('Medição nutricional (MUAC) na Casa Nutri', 'Nutritional MUAC measurement at Casa Nutri') },
-    { src: '/images/prestacao2026/nutri-6.jpg', alt: tr('Entrega de multivitamínicos e suplementação infantil', 'Delivery of multivitamins and child supplementation') },
-    { src: '/images/prestacao2026/nutri-7.jpg', alt: tr('Família atendida pelo programa de nutrição infantil', 'Family cared for by the child nutrition program') }
+    {
+      src: '/images/prestacao2026/nutri-1.jpg',
+      eyebrow: tr('CASA NUTRI • MOÇAMBIQUE', 'CASA NUTRI • MOZAMBIQUE'),
+      title: tr('Atendimento nutricional', 'Nutritional care'),
+      alt: tr('Atendimento nutricional na Casa Nutri — Moçambique', 'Nutritional care at Casa Nutri — Mozambique')
+    },
+    {
+      src: '/images/prestacao2026/nutri-2.jpg',
+      eyebrow: tr('CUIDADO CONTÍNUO', 'ONGOING CARE'),
+      title: tr('Acompanhamento de mães e filhos', 'Care for mothers and children'),
+      alt: tr('Criança e mãe acompanhadas pela equipe YAH Hope', 'Child and mother cared for by the YAH Hope team')
+    },
+    {
+      src: '/images/prestacao2026/nutri-3.jpg',
+      eyebrow: tr('SAÚDE INFANTIL', 'CHILD HEALTH'),
+      title: tr('Avaliação clínica em campo', 'Clinical checkup in the field'),
+      alt: tr('Avaliação clínica e acompanhamento infantil', 'Clinical evaluation and child monitoring')
+    },
+    {
+      src: '/images/prestacao2026/nutri-4.jpg',
+      eyebrow: tr('PRESENÇA DIÁRIA', 'DAILY PRESENCE'),
+      title: tr('Acolhimento às famílias', 'Supporting local families'),
+      alt: tr('Acolhimento e cuidado diário às famílias', 'Daily care and support for families')
+    },
+    {
+      src: '/images/prestacao2026/nutri-5.jpg',
+      eyebrow: tr('MONITORAMENTO', 'MONITORING'),
+      title: tr('Medição nutricional (MUAC)', 'Nutritional MUAC screening'),
+      alt: tr('Medição nutricional (MUAC) na Casa Nutri', 'Nutritional MUAC measurement at Casa Nutri')
+    },
+    {
+      src: '/images/prestacao2026/nutri-6.jpg',
+      eyebrow: tr('SUPLEMENTAÇÃO', 'SUPPLEMENTATION'),
+      title: tr('Entrega de multivitamínicos', 'Multivitamin distribution'),
+      alt: tr('Entrega de multivitamínicos e suplementação infantil', 'Delivery of multivitamins and child supplementation')
+    },
+    {
+      src: '/images/prestacao2026/nutri-7.jpg',
+      eyebrow: tr('ESPERANÇA REAL', 'REAL HOPE'),
+      title: tr('Vidas transformadas', 'Transformed lives'),
+      alt: tr('Família atendida pelo programa de nutrição infantil', 'Family cared for by the child nutrition program')
+    }
   ];
+
+  useEffect(() => {
+    if (selectedPhoto) return;
+    const timer = setInterval(() => {
+      setCarouselIdx((prev) => (prev + 1) % galleryPhotos.length);
+    }, 5500);
+    return () => clearInterval(timer);
+  }, [selectedPhoto, galleryPhotos.length]);
 
   useEffect(() => {
     if (!isEn) return;
@@ -619,34 +665,121 @@ export function Accountability2026() {
           </div>
         )}
 
-        {/* CARTA DE AGRADECIMENTO & RETROSPECTIVA 2026 */}
-        <section className="bg-white rounded-3xl p-6 sm:p-10 border border-orange-100 shadow-2xl shadow-orange-950/5 space-y-4">
-          <div className="w-10 h-1 rounded-full bg-[#F49853]" />
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-gotham-bold uppercase tracking-wider bg-orange-50 text-[#C2580E] border border-orange-200/80">
-            <Heart size={13} className="text-[#F49853] fill-[#F49853]" />
-            {tr('Gratidão • Retrospectiva 2026', 'Gratitude • 2026 Year in Review')}
-          </div>
+        {/* CARTA DE AGRADECIMENTO & RETROSPECTIVA 2026 + CARROSSEL FLUTUANTE DE FOTOS */}
+        <section className="bg-white rounded-3xl p-6 sm:p-10 border border-orange-100 shadow-2xl shadow-orange-950/5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* Coluna Esquerda: Carta de Gratidão */}
+            <div className="lg:col-span-6 space-y-4">
+              <div className="w-10 h-1 rounded-full bg-[#F49853]" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-gotham-bold uppercase tracking-wider bg-orange-50 text-[#C2580E] border border-orange-200/80">
+                <Heart size={13} className="text-[#F49853] fill-[#F49853]" />
+                {tr('Gratidão • Retrospectiva 2026', 'Gratitude • 2026 Year in Review')}
+              </div>
 
-          <h2 className="text-2xl sm:text-3xl font-heading font-black text-slate-900 tracking-tight">
-            {tr(
-              'Obrigado por caminhar conosco e transformar 2026 em um ano de esperança real',
-              'Thank you for walking with us and turning 2026 into a year of real hope'
-            )}
-          </h2>
+              <h2 className="text-2xl sm:text-3xl font-heading font-black text-slate-900 tracking-tight leading-tight">
+                {tr(
+                  'Obrigado por caminhar conosco e transformar 2026 em um ano de esperança real',
+                  'Thank you for walking with us and turning 2026 into a year of real hope'
+                )}
+              </h2>
 
-          <div className="space-y-3 text-sm sm:text-base text-slate-600 font-gotham-light leading-relaxed max-w-4xl">
-            <p>
-              {tr(
-                '2026 foi um ano de consolidação, fé prática e cuidado diário. Cada recurso confiado à YAH Hope — por meio de padrinhos, mantenedores mensais e doações pontuais — se transformou em alimento na mesa, acompanhamento nutricional na Casa Nutri, visitas às famílias e suporte contínuo em Moçambique.',
-                '2026 was a year of consolidation, practical faith, and daily care. Every resource entrusted to YAH Hope — through sponsors, monthly supporters, and one-time gifts — became food on the table, nutritional care at Casa Nutri, home visits, and ongoing support in Mozambique.'
-              )}
-            </p>
-            <p>
-              {tr(
-                'Mais do que números em uma planilha, cada valor abaixo representa vidas alcançadas com dignidade e respeito. Agradecemos profundamente a cada pessoa e família que acreditou nessa missão e nos permitiu prestar contas com total clareza.',
-                'More than numbers on a spreadsheet, every figure below represents lives reached with dignity and respect. We deeply thank every person and family who believed in this mission and enabled us to report with complete clarity.'
-              )}
-            </p>
+              <div className="space-y-3 text-sm sm:text-base text-slate-600 font-gotham-light leading-relaxed">
+                <p>
+                  {tr(
+                    '2026 foi um ano de consolidação, fé prática e cuidado diário. Cada recurso confiado à YAH Hope — por meio de padrinhos, mantenedores mensais e doações pontuais — se transformou em alimento na mesa, acompanhamento nutricional na Casa Nutri, visitas às famílias e suporte contínuo em Moçambique.',
+                    '2026 was a year of consolidation, practical faith, and daily care. Every resource entrusted to YAH Hope — through sponsors, monthly supporters, and one-time gifts — became food on the table, nutritional care at Casa Nutri, home visits, and ongoing support in Mozambique.'
+                  )}
+                </p>
+                <p>
+                  {tr(
+                    'Mais do que números em uma planilha, cada valor abaixo representa vidas alcançadas com dignidade e respeito. Agradecemos profundamente a cada pessoa e família que acreditou nessa missão e nos permitiu prestar contas com total clareza.',
+                    'More than numbers on a spreadsheet, every figure below represents lives reached with dignity and respect. We deeply thank every person and family who believed in this mission and enabled us to report with complete clarity.'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {/* Coluna Direita: Card Flutuante Empilhado (Carrossel Editorial) */}
+            <div className="lg:col-span-6 pl-3 sm:pl-5 pr-4 sm:pr-6 pb-4">
+              <div className="relative">
+                {/* Camadas empilhadas de fundo (efeito card flutuante da referência) */}
+                <div className="absolute inset-0 translate-x-4 translate-y-4 rounded-2xl bg-orange-50/80 border border-orange-200/50 pointer-events-none" />
+                <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-2xl bg-orange-100/70 border border-orange-200/80 pointer-events-none" />
+
+                {/* Card Principal da Foto */}
+                <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-orange-100 bg-slate-900 aspect-[4/4.2] sm:aspect-[4/3.8] group">
+                  <img
+                    src={galleryPhotos[carouselIdx].src}
+                    alt={galleryPhotos[carouselIdx].alt}
+                    onClick={() => setSelectedPhoto(galleryPhotos[carouselIdx])}
+                    className="w-full h-full object-cover object-top transition-all duration-700 cursor-pointer group-hover:scale-[1.03]"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15 pointer-events-none" />
+
+                  {/* Contador no topo direito (01 / 07) */}
+                  <div className="absolute top-3.5 right-3.5 z-10 px-3 py-1 rounded-lg bg-slate-950/65 backdrop-blur-md border border-white/15 text-white text-[11px] font-mono font-bold tracking-widest">
+                    {String(carouselIdx + 1).padStart(2, '0')} / {String(galleryPhotos.length).padStart(2, '0')}
+                  </div>
+
+                  {/* Controles Prev / Next no canto inferior direito */}
+                  <div className="absolute bottom-4 right-4 z-20 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCarouselIdx((prev) => (prev === 0 ? galleryPhotos.length - 1 : prev - 1))}
+                      className="w-9 h-9 rounded-full bg-white/95 hover:bg-white text-[#F49853] shadow-lg border border-orange-100 flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                      aria-label={tr('Foto anterior', 'Previous photo')}
+                    >
+                      <ChevronLeft size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCarouselIdx((prev) => (prev + 1) % galleryPhotos.length)}
+                      className="w-9 h-9 rounded-full bg-white/95 hover:bg-white text-[#F49853] shadow-lg border border-orange-100 flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                      aria-label={tr('Próxima foto', 'Next photo')}
+                    >
+                      <ChevronRight size={18} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Etiqueta Flutuante no Canto Inferior Esquerdo (Padrão Referência + YAH Hope) */}
+                <div className="absolute -left-3 sm:-left-5 bottom-5 z-20 bg-white/95 backdrop-blur-md shadow-xl border border-orange-100 rounded-xl px-4 py-2.5 sm:py-3 flex items-stretch gap-3 max-w-[78%] sm:max-w-[72%]">
+                  <div className="w-1 rounded-full bg-[#F49853] shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[9px] sm:text-[10px] font-gotham-bold uppercase tracking-widest text-slate-400 block truncate">
+                      {galleryPhotos[carouselIdx].eyebrow}
+                    </span>
+                    <span className="text-xs sm:text-sm font-heading font-black text-slate-900 block leading-snug truncate">
+                      {galleryPhotos[carouselIdx].title}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Miniaturas clicáveis abaixo do card empilhado */}
+              <div className="flex items-center justify-center sm:justify-start gap-2 mt-7">
+                {galleryPhotos.map((photo, idx) => (
+                  <button
+                    key={photo.src}
+                    type="button"
+                    onClick={() => setCarouselIdx(idx)}
+                    className={cn(
+                      'w-10 h-10 sm:w-11 sm:h-11 rounded-xl overflow-hidden border-2 transition-all cursor-pointer shrink-0',
+                      carouselIdx === idx
+                        ? 'border-[#F49853] ring-2 ring-[#F49853]/30 scale-105 shadow-md'
+                        : 'border-orange-100 opacity-60 hover:opacity-100'
+                    )}
+                    title={photo.title}
+                  >
+                    <img
+                      src={photo.src}
+                      alt={photo.alt}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -995,52 +1128,6 @@ export function Accountability2026() {
             </div>
           </section>
         )}
-
-        {/* GALERIA DE IMPACTO REAL (FOTOS EM CAMPO) */}
-        <section className="bg-white rounded-3xl p-6 sm:p-10 border border-orange-100 shadow-xl shadow-orange-950/5 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-orange-100 pb-6">
-            <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-gotham-bold uppercase tracking-wider bg-orange-50 text-[#C2580E] border border-orange-200/80 mb-2">
-                <Camera size={12} className="text-[#F49853]" /> {tr('Impacto Real em Campo', 'Real Impact in the Field')}
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-heading font-black text-slate-900 tracking-tight">
-                {tr('Rostos da Esperança na Casa Nutri', 'Faces of Hope at Casa Nutri')}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 font-gotham-light mt-1">
-                {tr(
-                  'Registros reais dos atendimentos clínicos, medições nutricionais, suplementação e cuidado às crianças e mães em Moçambique.',
-                  'Real moments of clinical care, nutritional measurements, supplementation, and support for children and mothers in Mozambique.'
-                )}
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
-            {galleryPhotos.map((photo, idx) => (
-              <button
-                key={photo.src}
-                type="button"
-                onClick={() => setSelectedPhoto(photo)}
-                className={cn(
-                  'group relative overflow-hidden rounded-2xl border border-orange-100 bg-[#FFFBF7] shadow-sm hover:shadow-xl transition-all duration-300 cursor-pointer text-left',
-                  idx === 0 ? 'col-span-2 row-span-2 aspect-[4/3] sm:aspect-auto sm:h-full' : 'aspect-[3/4]'
-                )}
-              >
-                <img
-                  src={photo.src}
-                  alt={photo.alt}
-                  loading="lazy"
-                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-3">
-                  <span className="text-[11px] font-gotham-bold text-white leading-snug line-clamp-2">
-                    {photo.alt}
-                  </span>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
 
         {/* VISÃO 2027 & NOSSAS METAS (APÓS OS VALORES) */}
         <section className="bg-gradient-to-br from-orange-50/80 via-[#FFFBF7] to-amber-50/60 rounded-3xl p-6 sm:p-10 border border-orange-200/70 shadow-sm space-y-6">

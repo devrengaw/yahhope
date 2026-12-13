@@ -520,7 +520,7 @@ export default function App() {
 
                                         {/* Supporter Module / Portal (Mobile Donor Experience) */}
                                         <Route path="/portal/*" element={
-                                          <ProtectedRoute allowedRoles={['ADMIN', 'USER', 'SPONSOR']}>
+                                          <ProtectedRoute allowedRoles={['ADMIN', 'USER', 'SPONSOR', 'PADRINHO', 'MANTENEDOR', 'STAFF', 'VOLUNTEER', 'VOLUNTARIO', 'SOCIAL_WORKER', 'NURSE', 'DOCTOR', 'ACS', 'COORDINATOR', 'OBSERVER']}>
                                             <MobileDonorLayout>
                                               <Routes>
                                                 <Route path="/" element={<Navigate to="/portal/dashboard" replace />} />

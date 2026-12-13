@@ -246,10 +246,12 @@ export async function purgeSpamUsersFromDatabase(): Promise<string[]> {
     removedIds.push(...ids);
 
     // 3. Normaliza papéis: Padrinhos de crianças (SPONSOR) vs Mantenedores mensais (MANTENEDOR)
+    // Nunca rebaixa usuários promovidos a ADMIN ou equipe/STAFF
+    const protectedStaffRoles = new Set(['ADMIN', 'STAFF', 'VOLUNTEER', 'VOLUNTARIO', 'SOCIAL_WORKER', 'NURSE', 'DOCTOR', 'ACS', 'COORDINATOR', 'OBSERVER']);
     const padrinhosNeedingFix = users.filter(u => {
       const email = (u.email || '').trim().toLowerCase();
       const role = (u.role || '').trim().toUpperCase();
-      return KNOWN_PADRINHO_EMAILS.has(email) && role !== 'SPONSOR';
+      return KNOWN_PADRINHO_EMAILS.has(email) && role !== 'SPONSOR' && !protectedStaffRoles.has(role);
     });
     if (padrinhosNeedingFix.length > 0) {
       await supabase

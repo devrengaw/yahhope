@@ -40,7 +40,7 @@ const getPermissionsForRole = (role: Role) => {
   if (role === 'OBSERVER') {
     return ['patients'];
   }
-  return ['dashboard', 'patients', 'attendance', 'waiting-list', 'inventory', 'management', 'atendimento', 'messages', 'updates', 'visits'];
+  return ['dashboard', 'patients', 'attendance', 'waiting-list', 'inventory', 'management', 'atendimento', 'messages', 'updates', 'visits', 'portal'];
 };
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {

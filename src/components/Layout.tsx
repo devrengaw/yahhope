@@ -130,7 +130,8 @@ export function Layout({ children, module }: { children: React.ReactNode, module
   } = getUserAuthorizedModules(user);
 
   const authorizedModulesCount = [hasWorkspace, hasNutrition, hasUniversity, hasCommunication, hasAdmin, hasProducts].filter(Boolean).length;
-  const canAccessSupporterPortal = isAdmin || user?.role === 'SPONSOR' || user?.role === 'MANTENEDOR' || Boolean(user?.permissions?.includes('portal'));
+  const isStaffRole = ['STAFF', 'VOLUNTEER', 'VOLUNTARIO', 'SOCIAL_WORKER', 'NURSE', 'DOCTOR', 'ACS', 'COORDINATOR', 'OBSERVER', 'USER'].includes((user?.role || '').toUpperCase());
+  const canAccessSupporterPortal = isAdmin || isStaffRole || user?.role === 'SPONSOR' || user?.role === 'PADRINHO' || user?.role === 'MANTENEDOR' || Boolean(user?.permissions?.includes('portal'));
 
   const initialNavItems = 
     module === 'nutrition' ? nutritionNavItems : 

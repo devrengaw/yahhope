@@ -24,6 +24,7 @@ import { isNative, initializeNativeApp } from '../../lib/capacitor';
 import { DonationModal } from '../common/DonationModal';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { getDefaultAuthorizedRouteForUser } from '../../lib/universityPermissions';
 import { KitDistribution, listMyKitDistributions } from '../../services/productKitsService';
 import { supabase } from '../../lib/supabase';
 
@@ -88,6 +89,10 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
   }, [user?.id, user?.email, isProfileOpen]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
+  const canAccessAdminArea = ['ADMIN', 'USER', 'STAFF', 'VOLUNTEER', 'VOLUNTARIO', 'SOCIAL_WORKER', 'NURSE', 'DOCTOR', 'ACS', 'COORDINATOR', 'OBSERVER'].includes(
+    (user?.role || '').toUpperCase()
+  );
+  const adminAreaRoute = user ? getDefaultAuthorizedRouteForUser(user) : '/workspace';
 
   const navItems = [
     { key: 'dashboard', label: tr('Visão Geral', 'Overview'), path: '/portal/dashboard', icon: Home },
@@ -162,10 +167,10 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
 
           {/* Ações da Direita: Visitar Site, Notificação e Perfil */}
           <div className="flex items-center gap-2 xl:gap-2.5 shrink-0">
-            {/* Atalho para Área Administrativa (se for admin ou colaborador) */}
-            {(user?.role === 'ADMIN' || user?.role === 'USER') && (
+            {/* Atalho para Área Administrativa (se for admin, staff ou colaborador) */}
+            {canAccessAdminArea && (
               <Link
-                to="/workspace"
+                to={adminAreaRoute}
                 title={tr('Área Administrativa', 'Admin Area')}
                 className="hidden sm:flex items-center gap-1.5 text-xs font-gotham-bold text-slate-700 hover:text-white bg-slate-100 hover:bg-slate-900 px-2.5 xl:px-3 py-2 rounded-xl whitespace-nowrap shrink-0 transition-all shadow-xs"
               >
@@ -457,9 +462,9 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
 
             {/* Profile Menu Links */}
             <div className="p-4 space-y-2 flex-1">
-              {(user?.role === 'ADMIN' || user?.role === 'USER') && (
+              {canAccessAdminArea && (
                 <Link
-                  to="/workspace"
+                  to={adminAreaRoute}
                   onClick={() => setIsProfileOpen(false)}
                   className="flex items-center justify-between p-3.5 rounded-2xl bg-orange-50/80 border border-orange-200/60 text-slate-800 hover:bg-orange-100/80 transition-all text-xs font-bold"
                 >
