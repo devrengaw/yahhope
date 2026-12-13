@@ -701,20 +701,26 @@ export function Accountability2026() {
 
             {/* Coluna Direita: Card Flutuante Empilhado (Carrossel Editorial) */}
             <div className="lg:col-span-6 pl-3 sm:pl-5 pr-4 sm:pr-6 pb-4">
-              <div className="relative">
+              <div className="relative max-w-[440px] mx-auto">
                 {/* Camadas empilhadas de fundo (efeito card flutuante da referência) */}
                 <div className="absolute inset-0 translate-x-4 translate-y-4 rounded-2xl bg-orange-50/80 border border-orange-200/50 pointer-events-none" />
                 <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-2xl bg-orange-100/70 border border-orange-200/80 pointer-events-none" />
 
-                {/* Card Principal da Foto */}
-                <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-orange-100 bg-slate-900 aspect-[4/4.2] sm:aspect-[4/3.8] group">
+                {/* Card Principal da Foto (sem corte, com fundo desfocado suave) */}
+                <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-orange-100 bg-slate-900 aspect-[4/5] group">
+                  <img
+                    src={galleryPhotos[carouselIdx].src}
+                    alt=""
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-50 pointer-events-none"
+                  />
                   <img
                     src={galleryPhotos[carouselIdx].src}
                     alt={galleryPhotos[carouselIdx].alt}
                     onClick={() => setSelectedPhoto(galleryPhotos[carouselIdx])}
-                    className="w-full h-full object-cover object-top transition-all duration-700 cursor-pointer group-hover:scale-[1.03]"
+                    className="relative z-10 w-full h-full object-contain transition-all duration-700 cursor-pointer group-hover:scale-[1.02]"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15 pointer-events-none" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/15 pointer-events-none z-10" />
 
                   {/* Contador no topo direito (01 / 07) */}
                   <div className="absolute top-3.5 right-3.5 z-10 px-3 py-1 rounded-lg bg-slate-950/65 backdrop-blur-md border border-white/15 text-white text-[11px] font-mono font-bold tracking-widest">
@@ -757,7 +763,7 @@ export function Accountability2026() {
               </div>
 
               {/* Miniaturas clicáveis abaixo do card empilhado */}
-              <div className="flex items-center justify-center sm:justify-start gap-2 mt-7">
+              <div className="flex items-center justify-center gap-2 mt-7 max-w-[440px] mx-auto">
                 {galleryPhotos.map((photo, idx) => (
                   <button
                     key={photo.src}
