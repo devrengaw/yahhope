@@ -250,6 +250,48 @@ export function Accountability2026Manager({
                 {config.showLiveNumbers ? 'Voltar para "Em Consolidação"' : 'Publicar Números Reais no Site'}
               </button>
             </div>
+
+            {/* Seletor: Mostrar / Ocultar Gastos por Categoria no Site Público */}
+            <div className="bg-black/25 border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span className="text-xs font-black text-white flex items-center gap-2">
+                  Exibição de Gastos por Categoria no Site Público:
+                  {config.showCategoriesBreakdown !== false ? (
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] uppercase">
+                      Ligado (Visível)
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-md bg-slate-500/30 text-slate-300 border border-white/15 text-[10px] uppercase">
+                      Desligado (Oculto)
+                    </span>
+                  )}
+                </span>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  {config.showCategoriesBreakdown !== false
+                    ? 'A seção "Aplicação por Categoria" está visível na página pública de Prestação de Contas.'
+                    : 'A seção de categorias está oculta na página pública de Prestação de Contas.'}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  handleSaveConfig({
+                    ...config,
+                    showCategoriesBreakdown: config.showCategoriesBreakdown === false
+                  })
+                }
+                className={cn(
+                  'px-4 py-2.5 rounded-xl text-xs font-black transition-all shrink-0 cursor-pointer',
+                  config.showCategoriesBreakdown !== false
+                    ? 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                    : 'bg-[#F49853] hover:bg-[#e08743] text-slate-950'
+                )}
+              >
+                {config.showCategoriesBreakdown !== false ? 'Desligar Categorias' : 'Ligar Categorias'}
+              </button>
+            </div>
           </div>
 
           {/* Coluna Direita (4 cols): Card do QR Code para Impressão */}

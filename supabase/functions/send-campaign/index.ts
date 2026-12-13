@@ -168,6 +168,55 @@ serve(async (req) => {
       );
     }
 
+    if (bodyJson?.action === 'process_scheduled') {
+      const nowIso = new Date().toISOString();
+      const { data: dueCampaigns, error: dueErr } = await supabase
+        .from('email_campaigns')
+        .select('id, title, scheduled_for')
+        .eq('status', 'scheduled')
+        .lte('scheduled_for', nowIso)
+        .order('scheduled_for', { ascending: true });
+
+      if (dueErr) {
+        throw new Error(`Erro ao buscar campanhas agendadas: ${dueErr.message}`);
+      }
+
+      const results: Array<{ id: string; status: string; detail?: any }> = [];
+
+      for (const camp of dueCampaigns || []) {
+        // Marca atomicamente como 'sending' para evitar disparo duplicado concorrente
+        const { data: claimed } = await supabase
+          .from('email_campaigns')
+          .update({ status: 'sending', updated_at: nowIso })
+          .eq('id', camp.id)
+          .eq('status', 'scheduled')
+          .select('id')
+          .maybeSingle();
+
+        if (!claimed) continue;
+
+        try {
+          const dispatchRes = await fetch(`${supabaseUrl}/functions/v1/send-campaign`, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${supabaseServiceKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ campaignId: camp.id })
+          });
+          const dispatchJson = await dispatchRes.json().catch(() => ({}));
+          results.push({ id: camp.id, status: dispatchRes.ok ? 'dispatched' : 'error', detail: dispatchJson });
+        } catch (err: any) {
+          results.push({ id: camp.id, status: 'error', detail: err?.message });
+        }
+      }
+
+      return new Response(
+        JSON.stringify({ success: true, processed: results.length, results }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      );
+    }
+
     const { 
       campaignId, 
       isTest, 

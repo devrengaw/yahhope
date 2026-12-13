@@ -751,7 +751,12 @@ export function MonthlyExpensesManager({
           desc.toLowerCase().includes(searchTerm.toLowerCase()) ||
           acc.toLowerCase().includes(searchTerm.toLowerCase());
 
-        const matchCat = categoryFilter === 'all' || t.category_id === categoryFilter;
+        const matchCat =
+          categoryFilter === 'all'
+            ? true
+            : categoryFilter === 'sem_categoria'
+            ? !t.category_id || !localCategories.some(c => c.id === t.category_id)
+            : t.category_id === categoryFilter;
         const matchStatus = statusFilter === 'all' || t.status === statusFilter;
         const matchModule = moduleFilter === 'all' || (t.module || 'global') === moduleFilter;
         const matchAccount = selectedAccountFilter === 'all' || acc.toLowerCase() === selectedAccountFilter.toLowerCase();
@@ -1607,6 +1612,7 @@ export function MonthlyExpensesManager({
                 className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 shadow-sm focus:outline-none truncate"
               >
                 <option value="all">Todas Categorias</option>
+                <option value="sem_categoria">Sem Categoria (Outras Despesas Operacionais)</option>
                 {localCategories.filter(c => c.type === 'expense').map(cat => (
                   <option key={cat.id} value={cat.id}>{cat.name}</option>
                 ))}

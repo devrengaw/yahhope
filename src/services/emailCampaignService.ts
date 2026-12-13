@@ -335,7 +335,8 @@ export const emailCampaignService = {
       has_cta: campaignData.has_cta ?? false,
       cta_text: campaignData.cta_text || '',
       cta_url: campaignData.cta_url || '',
-      status: 'draft',
+      status: campaignData.status || 'draft',
+      scheduled_for: campaignData.scheduled_for || null,
       total_recipients: recipients.length,
       sent_count: 0,
       delivered_count: 0,
@@ -408,6 +409,10 @@ export const emailCampaignService = {
 
     if (campaignData.status) {
       updatePayload.status = campaignData.status;
+    }
+
+    if ('scheduled_for' in campaignData) {
+      updatePayload.scheduled_for = campaignData.scheduled_for || null;
     }
 
     if (recipients) {
@@ -580,6 +585,34 @@ export const emailCampaignService = {
 
       return { success: true, sent: count, isClientFallback: true };
     }
+  },
+
+  // Processa campanhas agendadas cuja data/hora já chegou
+  async processScheduledCampaigns(): Promise<any> {
+    try {
+      const { data, error } = await supabase.functions.invoke('send-campaign', {
+        body: { action: 'process_scheduled' }
+      });
+      if (error) throw error;
+      return data;
+    } catch (e: any) {
+      console.warn('Não foi possível processar agendamentos via edge function:', e.message);
+      return null;
+    }
+  },
+
+  // Cancela o agendamento de uma campanha, retornando-a para rascunho
+  async cancelSchedule(campaignId: string): Promise<void> {
+    const { error } = await supabase
+      .from('email_campaigns')
+      .update({
+        status: 'draft',
+        scheduled_for: null,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', campaignId);
+
+    if (error) throw new Error('Falha ao cancelar agendamento: ' + error.message);
   },
 
   // Retorna o endereço do endpoint de Webhook do Resend

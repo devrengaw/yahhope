@@ -934,7 +934,7 @@ export function Accountability2026() {
         </section>
 
         {/* GASTOS POR CATEGORIA */}
-        {summary.categoryExpenses.length > 0 && (
+        {config.showCategoriesBreakdown !== false && summary.categoryExpenses.length > 0 && (
           <section className="bg-white rounded-3xl p-6 sm:p-10 border border-orange-100 shadow-xl shadow-orange-950/5 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-orange-100 pb-6">
               <div>

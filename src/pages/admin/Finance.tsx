@@ -237,6 +237,7 @@ export function Finance() {
   // Controles de filtro da aba de Extrato & Régua
   const [filterType, setFilterType] = useState<'income' | 'all' | 'expense'>('all');
   const [filterOrigin, setFilterOrigin] = useState<'all' | 'padrinhos' | 'mantenedores' | 'doacoes' | 'repasses' | 'expenses'>('all');
+  const [filterCategory, setFilterCategory] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Período Global (padrão: Mês Atual para máxima clareza operacional, ou 'all' para histórico completo)
@@ -953,15 +954,21 @@ export function Finance() {
           return false;
         }
         const matchesOrigin = filterOrigin === 'all' || filterOrigin === txOrigin;
+        const matchesCategory =
+          filterCategory === 'all'
+            ? true
+            : filterCategory === 'sem_categoria'
+            ? !t.category_id || !categories.some(c => c.id === t.category_id)
+            : t.category_id === filterCategory;
 
-        return matchesType && matchesSearch && matchesMonth && matchesOrigin;
+        return matchesType && matchesSearch && matchesMonth && matchesOrigin && matchesCategory;
       })
       .sort((a, b) => {
         const timeA = new Date(a.date).getTime() || 0;
         const timeB = new Date(b.date).getTime() || 0;
         return timeB - timeA;
       });
-  }, [transactions, filterType, filterOrigin, searchTerm, selectedMonth]);
+  }, [transactions, categories, filterType, filterOrigin, filterCategory, searchTerm, selectedMonth]);
 
   const transactionsByMonth = useMemo(() => {
     const groups: {
@@ -3035,6 +3042,24 @@ export function Finance() {
                       📤 Saídas
                     </button>
                   </div>
+
+                  {/* Filtro por Categoria */}
+                  <select
+                    value={filterCategory}
+                    onChange={(e) => setFilterCategory(e.target.value)}
+                    className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-700 focus:outline-none focus:border-emerald-500 shadow-2xs cursor-pointer max-w-[240px]"
+                    title="Filtrar lançamentos por categoria"
+                  >
+                    <option value="all">🏷️ Todas as Categorias</option>
+                    <option value="sem_categoria">Sem Categoria (Outras Despesas Operacionais)</option>
+                    {categories
+                      .filter(c => filterType === 'all' || c.type === filterType)
+                      .map(cat => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.name} ({cat.type === 'income' ? 'Entrada' : 'Saída'})
+                        </option>
+                      ))}
+                  </select>
                 </div>
               </div>
 

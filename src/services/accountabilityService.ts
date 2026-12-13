@@ -15,6 +15,7 @@ export interface AccountabilityConfig {
   showLiveNumbers: boolean;
   showProjectsBreakdown: boolean;
   showMonthlyTimeline: boolean;
+  showCategoriesBreakdown: boolean;
   updatedAt: string;
 }
 
@@ -34,6 +35,7 @@ export const DEFAULT_ACCOUNTABILITY_CONFIG: AccountabilityConfig = {
   showLiveNumbers: false,
   showProjectsBreakdown: true,
   showMonthlyTimeline: true,
+  showCategoriesBreakdown: true,
   updatedAt: new Date().toISOString()
 };
 

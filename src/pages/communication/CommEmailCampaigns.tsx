@@ -4,7 +4,7 @@ import {
   ArrowRight, Search, Filter, RefreshCw, Copy, Trash2, ExternalLink, 
   Clock, Check, MousePointer, Smartphone, Monitor, ChevronRight, ChevronDown, ChevronUp, X, Sparkles,
   FileText, Upload, UserCheck, ShieldCheck, Heart, UserPlus, HelpCircle,
-  MessageSquare, Share2, CheckCheck, CornerDownLeft, AlertTriangle, Radio
+  MessageSquare, Share2, CheckCheck, CornerDownLeft, AlertTriangle, Radio, Calendar
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
@@ -29,7 +29,7 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
   const [campaigns, setCampaigns] = useState<EmailCampaign[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'sent' | 'draft'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'sent' | 'scheduled' | 'draft'>('all');
 
   // Audiência e estatísticas disponíveis no sistema
   const [audienceStats, setAudienceStats] = useState<AudienceStats>({
@@ -81,6 +81,9 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
   const [testSendError, setTestSendError] = useState<string | null>(null);
   const [isDispatching, setIsDispatching] = useState(false);
   const [dispatchProgress, setDispatchProgress] = useState<{ current: number; total: number } | null>(null);
+  const [dispatchMode, setDispatchMode] = useState<'now' | 'scheduled'>('now');
+  const [scheduledDate, setScheduledDate] = useState('');
+  const [scheduledTime, setScheduledTime] = useState('09:00');
 
   // Modal de Analytics / Relatório de Leituras
   const [selectedCampaignForAnalytics, setSelectedCampaignForAnalytics] = useState<EmailCampaign | null>(null);
@@ -254,15 +257,43 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
     }
   }, [selectedSegments, rawExternalEmails, isWizardOpen]);
 
+  // Verifica periodicamente se alguma campanha agendada venceu enquanto a tela está aberta
+  useEffect(() => {
+    const hasScheduled = campaigns.some(c => c.status === 'scheduled');
+    if (!hasScheduled) return;
+
+    const timer = setInterval(async () => {
+      const hasDue = campaigns.some(
+        c => c.status === 'scheduled' && c.scheduled_for && new Date(c.scheduled_for).getTime() <= Date.now()
+      );
+      if (hasDue) {
+        await emailCampaignService.processScheduledCampaigns();
+        const refreshed = await emailCampaignService.fetchCampaigns();
+        setCampaigns(refreshed);
+      }
+    }, 30000);
+
+    return () => clearInterval(timer);
+  }, [campaigns]);
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const [camps, counts, settingsRes, templatesRes] = await Promise.all([
+      const [initialCamps, counts, settingsRes, templatesRes] = await Promise.all([
         emailCampaignService.fetchCampaigns(),
         emailCampaignService.fetchAudienceCounts(),
         supabase.from('email_settings').select('*').limit(1).maybeSingle(),
         supabase.from('email_templates').select('*')
       ]);
+
+      let camps = initialCamps;
+      const hasDueScheduled = camps.some(
+        c => c.status === 'scheduled' && c.scheduled_for && new Date(c.scheduled_for).getTime() <= Date.now()
+      );
+      if (hasDueScheduled) {
+        await emailCampaignService.processScheduledCampaigns();
+        camps = await emailCampaignService.fetchCampaigns();
+      }
 
       setCampaigns(camps);
       setAudienceStats(counts);
@@ -317,12 +348,16 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
     setCtaUrl('https://yahhope.com');
     setSelectedSegments(['apoiadores']);
     setRawExternalEmails('');
+    setDispatchMode('now');
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    setScheduledDate(tomorrow.toISOString().split('T')[0]);
+    setScheduledTime('09:00');
     setWizardStep(1);
     setTestSendSuccess(false);
     setIsWizardOpen(true);
   };
 
-  // Editar um rascunho existente
+  // Editar um rascunho ou campanha agendada existente
   const handleEditDraft = async (camp: EmailCampaign) => {
     setEditingCampaignId(camp.id);
     setCampaignTitle(camp.title || '');
@@ -336,6 +371,23 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
     setHasCta(camp.has_cta ?? false);
     setCtaText(camp.cta_text || 'Acessar');
     setCtaUrl(camp.cta_url || 'https://yahhope.com');
+
+    if (camp.status === 'scheduled' && camp.scheduled_for) {
+      const d = new Date(camp.scheduled_for);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      setDispatchMode('scheduled');
+      setScheduledDate(`${yyyy}-${mm}-${dd}`);
+      setScheduledTime(`${hh}:${min}`);
+    } else {
+      setDispatchMode('now');
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      setScheduledDate(tomorrow.toISOString().split('T')[0]);
+      setScheduledTime('09:00');
+    }
 
     if (camp.audience_type && camp.audience_type !== 'custom' && camp.audience_type !== 'mixed') {
       setSelectedSegments([camp.audience_type]);
@@ -510,6 +562,63 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
       return;
     }
 
+    if (dispatchMode === 'scheduled') {
+      if (!scheduledDate || !scheduledTime) {
+        alert('Selecione a data e o horário para programar o envio da campanha.');
+        return;
+      }
+      const scheduledLocal = new Date(`${scheduledDate}T${scheduledTime}:00`);
+      if (isNaN(scheduledLocal.getTime()) || scheduledLocal.getTime() <= Date.now()) {
+        alert('A data e horário programados devem estar no futuro.');
+        return;
+      }
+
+      const formattedDate = scheduledLocal.toLocaleDateString('pt-BR');
+      const formattedTime = scheduledLocal.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const confirmSchedule = window.confirm(
+        `Confirmar agendamento da campanha para ${formattedDate} às ${formattedTime} (${resolvedRecipients.length} destinatários)?`
+      );
+      if (!confirmSchedule) return;
+
+      setIsDispatching(true);
+      try {
+        const summary = `${selectedSegments.length > 0 ? selectedSegments.join(', ') : 'Avulsos'} (${resolvedRecipients.length} destinatários)`;
+        const campaignPayload = {
+          title: campaignTitle || campaignSubject,
+          subject: campaignSubject,
+          preheader: campaignPreheader,
+          heading: campaignHeading,
+          body_html: campaignBody,
+          sender_name: senderName,
+          sender_email: senderEmail,
+          reply_to: replyTo,
+          audience_type: selectedSegments.length > 0 ? (rawExternalEmails ? 'mixed' : selectedSegments[0]) : 'custom',
+          audience_summary: summary,
+          has_cta: hasCta,
+          cta_text: ctaText,
+          cta_url: ctaUrl,
+          status: 'scheduled' as const,
+          scheduled_for: scheduledLocal.toISOString()
+        };
+
+        if (editingCampaignId) {
+          await emailCampaignService.updateCampaign(editingCampaignId, campaignPayload, resolvedRecipients);
+        } else {
+          await emailCampaignService.createCampaign(campaignPayload, resolvedRecipients);
+        }
+
+        await loadData();
+        setIsWizardOpen(false);
+        setEditingCampaignId(null);
+        alert(`Campanha programada com sucesso para ${formattedDate} às ${formattedTime}!`);
+      } catch (e: any) {
+        alert('Erro ao programar campanha: ' + e.message);
+      } finally {
+        setIsDispatching(false);
+      }
+      return;
+    }
+
     const confirmSend = window.confirm(
       `Confirmar envio da campanha para ${resolvedRecipients.length} destinatários agora?\n\nEsta ação irá disparar os e-mails e ativar o rastreamento de leitura.`
     );
@@ -534,7 +643,8 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
         has_cta: hasCta,
         cta_text: ctaText,
         cta_url: ctaUrl,
-        status: 'sending' as const
+        status: 'sending' as const,
+        scheduled_for: undefined
       };
 
       let targetCampaignId = editingCampaignId;
@@ -644,6 +754,7 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
     const matchesSearch = c.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           c.subject.toLowerCase().includes(searchQuery.toLowerCase());
     if (statusFilter === 'sent') return matchesSearch && c.status === 'sent';
+    if (statusFilter === 'scheduled') return matchesSearch && c.status === 'scheduled';
     if (statusFilter === 'draft') return matchesSearch && c.status === 'draft';
     return matchesSearch;
   });
@@ -837,16 +948,25 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
           <button
             onClick={() => setStatusFilter('sent')}
             className={cn(
-              "px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+              "px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer",
               statusFilter === 'sent' ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
             )}
           >
             Disparadas ({campaigns.filter(c => c.status === 'sent').length})
           </button>
           <button
+            onClick={() => setStatusFilter('scheduled')}
+            className={cn(
+              "px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer",
+              statusFilter === 'scheduled' ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+            )}
+          >
+            Agendadas ({campaigns.filter(c => c.status === 'scheduled').length})
+          </button>
+          <button
             onClick={() => setStatusFilter('draft')}
             className={cn(
-              "px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+              "px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer",
               statusFilter === 'draft' ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
             )}
           >
@@ -904,12 +1024,18 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
                       <span className={cn(
                         "px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider",
                         camp.status === 'sent' ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
+                        camp.status === 'scheduled' ? "bg-indigo-50 text-indigo-700 border border-indigo-200" :
                         camp.status === 'sending' ? "bg-blue-50 text-blue-700 animate-pulse border border-blue-200" :
                         "bg-slate-100 text-slate-700 border border-slate-200"
                       )}>
-                        {camp.status === 'sent' ? '✓ Enviada' : camp.status === 'sending' ? 'Disparando...' : 'Rascunho'}
+                        {camp.status === 'sent' ? '✓ Enviada' : camp.status === 'scheduled' ? '⏰ Agendada' : camp.status === 'sending' ? 'Disparando...' : 'Rascunho'}
                       </span>
-                      {camp.sent_at ? (
+                      {camp.status === 'scheduled' && camp.scheduled_for ? (
+                        <span className="text-xs bg-indigo-50 text-indigo-800 border border-indigo-200 px-3 py-1 rounded-full font-bold flex items-center gap-1.5">
+                          <Calendar size={13} className="text-indigo-600" />
+                          Programada para {new Date(camp.scheduled_for).toLocaleDateString('pt-BR')} às {new Date(camp.scheduled_for).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      ) : camp.sent_at ? (
                         <span className="text-xs bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1 rounded-full font-bold flex items-center gap-1.5">
                           <Clock size={13} className="text-amber-600" />
                           Enviado em {new Date(camp.sent_at).toLocaleDateString('pt-BR')} às {new Date(camp.sent_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
@@ -934,16 +1060,16 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
                       )}
                     </div>
 
-                    {camp.status === 'draft' ? (
+                    {(camp.status === 'draft' || camp.status === 'scheduled') ? (
                       <button
                         onClick={() => handleEditDraft(camp)}
                         className="text-left group cursor-pointer block"
-                        title="Clique para editar este rascunho"
+                        title={camp.status === 'scheduled' ? 'Clique para editar ou reagendar' : 'Clique para editar este rascunho'}
                       >
                         <h3 className="text-lg font-black text-slate-900 group-hover:text-amber-600 transition-colors flex items-center gap-2">
                           {camp.title}
                           <span className="text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/60 font-bold opacity-80 group-hover:opacity-100 transition-opacity">
-                            Editar
+                            {camp.status === 'scheduled' ? 'Reagendar' : 'Editar'}
                           </span>
                         </h3>
                       </button>
@@ -1051,18 +1177,31 @@ export function CommEmailCampaigns({ embedded = false }: CommEmailCampaignsProps
                         Relatório
                       </button>
                     ) : (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           onClick={() => handleEditDraft(camp)}
                           className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer hover:border-amber-300 hover:text-amber-600"
-                          title="Editar rascunho de e-mail e destinatários"
+                          title={camp.status === 'scheduled' ? 'Editar ou reagendar envio' : 'Editar rascunho de e-mail e destinatários'}
                         >
-                          <FileText size={14} className="text-amber-500" />
-                          Editar Rascunho
+                          {camp.status === 'scheduled' ? <Calendar size={14} className="text-indigo-500" /> : <FileText size={14} className="text-amber-500" />}
+                          {camp.status === 'scheduled' ? 'Reagendar' : 'Editar Rascunho'}
                         </button>
+                        {camp.status === 'scheduled' && (
+                          <button
+                            onClick={async () => {
+                              const confirmCancel = window.confirm('Deseja cancelar o agendamento e mover esta campanha de volta para Rascunhos?');
+                              if (!confirmCancel) return;
+                              await emailCampaignService.cancelSchedule(camp.id);
+                              await loadData();
+                            }}
+                            className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            Cancelar Agendamento
+                          </button>
+                        )}
                         <button
                           onClick={async () => {
-                            const confirmSend = window.confirm(`Deseja disparar este rascunho para ${camp.total_recipients} destinatários agora?`);
+                            const confirmSend = window.confirm(`Deseja disparar esta campanha para ${camp.total_recipients} destinatários agora?`);
                             if (!confirmSend) return;
                             await emailCampaignService.dispatchCampaign(camp.id);
                             await loadData();
@@ -1938,6 +2077,96 @@ contato@parceiro.org"
                     </div>
                   </div>
 
+                  {/* Programação de Envio (Agora vs Agendado) */}
+                  <div className="bg-slate-50/80 rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="text-sm font-black text-slate-800 flex items-center gap-2">
+                          <Calendar size={16} className="text-indigo-500" />
+                          Quando enviar esta campanha?
+                        </h4>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Envie imediatamente ou programe uma data e horário específicos.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setDispatchMode('now')}
+                        className={cn(
+                          "p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3",
+                          dispatchMode === 'now'
+                            ? "bg-white border-emerald-500 ring-2 ring-emerald-500/15 shadow-xs"
+                            : "bg-white/60 border-slate-200 hover:border-slate-300"
+                        )}
+                      >
+                        <div className={cn(
+                          "w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5",
+                          dispatchMode === 'now' ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-500"
+                        )}>
+                          <Send size={15} />
+                        </div>
+                        <div>
+                          <div className="text-xs font-black text-slate-800">Enviar Agora</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">Disparo imediato após confirmar</div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setDispatchMode('scheduled')}
+                        className={cn(
+                          "p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3",
+                          dispatchMode === 'scheduled'
+                            ? "bg-white border-indigo-500 ring-2 ring-indigo-500/15 shadow-xs"
+                            : "bg-white/60 border-slate-200 hover:border-slate-300"
+                        )}
+                      >
+                        <div className={cn(
+                          "w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5",
+                          dispatchMode === 'scheduled' ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-500"
+                        )}>
+                          <Clock size={15} />
+                        </div>
+                        <div>
+                          <div className="text-xs font-black text-slate-800">Programar Data e Horário</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">Agendar envio automático futuro</div>
+                        </div>
+                      </button>
+                    </div>
+
+                    {dispatchMode === 'scheduled' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200/70 animate-in fade-in duration-200">
+                        <label className="block">
+                          <span className="block text-[11px] font-black text-slate-600 uppercase tracking-wider mb-1.5">
+                            Data do Envio
+                          </span>
+                          <input
+                            type="date"
+                            value={scheduledDate}
+                            min={new Date().toISOString().split('T')[0]}
+                            onChange={(e) => setScheduledDate(e.target.value)}
+                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                          />
+                        </label>
+
+                        <label className="block">
+                          <span className="block text-[11px] font-black text-slate-600 uppercase tracking-wider mb-1.5">
+                            Horário do Envio
+                          </span>
+                          <input
+                            type="time"
+                            value={scheduledTime}
+                            onChange={(e) => setScheduledTime(e.target.value)}
+                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Resumo antes de Disparar */}
                   <div className="space-y-3">
                     <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -2077,11 +2306,21 @@ contato@parceiro.org"
                     type="button"
                     onClick={handleConfirmDispatch}
                     disabled={isDispatching}
-                    className="px-6 py-2.5 text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all shadow-lg shadow-emerald-600/25 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    className={cn(
+                      "px-6 py-2.5 text-sm font-extrabold text-white rounded-xl transition-all shadow-lg flex items-center gap-2 cursor-pointer disabled:opacity-50",
+                      dispatchMode === 'scheduled'
+                        ? "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/25"
+                        : "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/25"
+                    )}
                   >
                     {isDispatching ? (
                       <>
-                        <RefreshCw size={16} className="animate-spin" /> Disparando ({resolvedRecipients.length})...
+                        <RefreshCw size={16} className="animate-spin" />
+                        {dispatchMode === 'scheduled' ? 'Agendando...' : `Disparando (${resolvedRecipients.length})...`}
+                      </>
+                    ) : dispatchMode === 'scheduled' ? (
+                      <>
+                        <Calendar size={16} /> Programar Envio ({resolvedRecipients.length})
                       </>
                     ) : (
                       <>
