@@ -37,6 +37,7 @@ interface ProjectCardSummary {
   name: string;
   description: string;
   repassed: number;
+  ownIncome?: number;
   realExpenses: number;
   monthlyTargetDemand: number;
   remainingToRepass: number;
@@ -420,6 +421,11 @@ export function Accountability2026Manager({
                     <strong className="text-emerald-600">
                       R$ {proj.repassed.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </strong>
+                    {(proj.ownIncome || 0) > 0 && (
+                      <span className="text-[10px] font-bold text-indigo-600 block">
+                        + R$ {(proj.ownIncome || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} própria
+                      </span>
+                    )}
                   </div>
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase block">Executado</span>

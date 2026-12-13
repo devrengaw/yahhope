@@ -395,13 +395,27 @@ export async function ensureCurrentMonthRecurringTransactions(
     return rec !== 'none';
   });
 
-  // 2. Filtra entradas recorrentes (mantenedores e padrinhos mensais) — NUNCA repasses
+  // 2. Filtra entradas recorrentes (mantenedores e padrinhos mensais) — NUNCA repasses e NUNCA pagamentos PIX/pacotes de meses específicos
   const recurringIncome = transactions.filter(t => {
     if (t.type !== 'income') return false;
     if (isInternalRepasseTransaction(t)) return false;
+    if (t.recurrence === 'none') return false;
+
     const desc = (t.description || '').toLowerCase();
+    const acc = (t.account || '').toLowerCase();
     const notesUpper = (t.notes || '').toUpperCase();
+
     if (desc.includes('repasse') || notesUpper.includes(INTERNAL_REPASSE_TAG)) return false;
+
+    // Pagamentos via PIX ou pacotes de N meses (ex: "Pacote 3 Meses", "6 meses") são pagos antecipadamente e não devem gerar recorrência mensal automática
+    const isPixOrFixedPackage =
+      acc.includes('pix') ||
+      desc.includes('pix') ||
+      desc.includes('pacote') ||
+      notesUpper.includes('PIX') ||
+      /\b\d+\s*mes(es)?\b/i.test(desc);
+    if (isPixOrFixedPackage) return false;
+
     const isRecurring = t.recurrence === 'monthly' ||
       desc.includes('mensal') ||
       desc.includes('recorr') ||

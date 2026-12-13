@@ -336,7 +336,33 @@ export function Finance() {
           });
         let activeTxs = nonSpamTxs;
         if (shouldRunMaintenance) {
-          const { cleanList: cleanTxs, duplicateIds } = deduplicateFinanceTransactions(nonSpamTxs);
+          // Remove recorrências automáticas pendentes geradas indevidamente para pagamentos via PIX / pacotes de meses fechados
+          const invalidPixRecurrenceIds = activeTxs
+            .filter(t => {
+              if (t.type !== 'income' || t.status !== 'pending') return false;
+              const notes = (t.notes || '').toLowerCase();
+              if (!notes.includes('[recorrência mensal automática para')) return false;
+              const desc = (t.description || '').toLowerCase();
+              const acc = (t.account || '').toLowerCase();
+              return (
+                acc.includes('pix') ||
+                desc.includes('pix') ||
+                desc.includes('pacote') ||
+                /\b\d+\s*mes(es)?\b/i.test(desc)
+              );
+            })
+            .map(t => t.id);
+
+          if (invalidPixRecurrenceIds.length > 0) {
+            for (let i = 0; i < invalidPixRecurrenceIds.length; i += 20) {
+              const chunk = invalidPixRecurrenceIds.slice(i, i + 20);
+              await supabase.from('finance_transactions').delete().in('id', chunk);
+            }
+            const invalidSet = new Set(invalidPixRecurrenceIds);
+            activeTxs = activeTxs.filter(t => !invalidSet.has(t.id));
+          }
+
+          const { cleanList: cleanTxs, duplicateIds } = deduplicateFinanceTransactions(activeTxs);
           if (duplicateIds.length > 0) {
             let dedupeErr: any = null;
             for (let i = 0; i < duplicateIds.length; i += 20) {
