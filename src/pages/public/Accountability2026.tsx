@@ -99,51 +99,15 @@ export function Accountability2026() {
 
   const galleryPhotos = [
     {
-      src: '/images/prestacao2026/nutri-1.jpg',
-      eyebrow: tr('CASA NUTRI • MOÇAMBIQUE', 'CASA NUTRI • MOZAMBIQUE'),
-      title: tr('Atendimento nutricional', 'Nutritional care'),
-      alt: tr('Atendimento nutricional na Casa Nutri — Moçambique', 'Nutritional care at Casa Nutri — Mozambique')
-    },
-    {
-      src: '/images/prestacao2026/nutri-2.jpg',
-      eyebrow: tr('CUIDADO CONTÍNUO', 'ONGOING CARE'),
-      title: tr('Acompanhamento de mães e filhos', 'Care for mothers and children'),
-      alt: tr('Criança e mãe acompanhadas pela equipe YAH Hope', 'Child and mother cared for by the YAH Hope team')
-    },
-    {
       src: '/images/prestacao2026/nutri-3.jpg',
-      eyebrow: tr('SAÚDE INFANTIL', 'CHILD HEALTH'),
-      title: tr('Avaliação clínica em campo', 'Clinical checkup in the field'),
-      alt: tr('Avaliação clínica e acompanhamento infantil', 'Clinical evaluation and child monitoring')
-    },
-    {
-      src: '/images/prestacao2026/nutri-4.jpg',
-      eyebrow: tr('PRESENÇA DIÁRIA', 'DAILY PRESENCE'),
-      title: tr('Acolhimento às famílias', 'Supporting local families'),
-      alt: tr('Acolhimento e cuidado diário às famílias', 'Daily care and support for families')
-    },
-    {
-      src: '/images/prestacao2026/nutri-5.jpg',
-      eyebrow: tr('MONITORAMENTO', 'MONITORING'),
-      title: tr('Medição nutricional (MUAC)', 'Nutritional MUAC screening'),
-      alt: tr('Medição nutricional (MUAC) na Casa Nutri', 'Nutritional MUAC measurement at Casa Nutri')
-    },
-    {
-      src: '/images/prestacao2026/nutri-6.jpg',
-      eyebrow: tr('SUPLEMENTAÇÃO', 'SUPPLEMENTATION'),
-      title: tr('Entrega de multivitamínicos', 'Multivitamin distribution'),
-      alt: tr('Entrega de multivitamínicos e suplementação infantil', 'Delivery of multivitamins and child supplementation')
-    },
-    {
-      src: '/images/prestacao2026/nutri-7.jpg',
-      eyebrow: tr('ESPERANÇA REAL', 'REAL HOPE'),
-      title: tr('Vidas transformadas', 'Transformed lives'),
-      alt: tr('Família atendida pelo programa de nutrição infantil', 'Family cared for by the child nutrition program')
+      eyebrow: tr('CASA NUTRI • MOÇAMBIQUE', 'CASA NUTRI • MOZAMBIQUE'),
+      title: tr('Atendimento e cuidado infantil', 'Child care and clinical support'),
+      alt: tr('Avaliação clínica e acompanhamento infantil na Casa Nutri', 'Clinical evaluation and child monitoring at Casa Nutri')
     }
   ];
 
   useEffect(() => {
-    if (selectedPhoto) return;
+    if (selectedPhoto || galleryPhotos.length <= 1) return;
     const timer = setInterval(() => {
       setCarouselIdx((prev) => (prev + 1) % galleryPhotos.length);
     }, 5500);
@@ -722,30 +686,34 @@ export function Accountability2026() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/15 pointer-events-none z-10" />
 
-                  {/* Contador no topo direito (01 / 07) */}
-                  <div className="absolute top-3.5 right-3.5 z-10 px-3 py-1 rounded-lg bg-slate-950/65 backdrop-blur-md border border-white/15 text-white text-[11px] font-mono font-bold tracking-widest">
-                    {String(carouselIdx + 1).padStart(2, '0')} / {String(galleryPhotos.length).padStart(2, '0')}
-                  </div>
+                  {/* Contador no topo direito (apenas quando houver mais de 1 foto) */}
+                  {galleryPhotos.length > 1 && (
+                    <div className="absolute top-3.5 right-3.5 z-10 px-3 py-1 rounded-lg bg-slate-950/65 backdrop-blur-md border border-white/15 text-white text-[11px] font-mono font-bold tracking-widest">
+                      {String(carouselIdx + 1).padStart(2, '0')} / {String(galleryPhotos.length).padStart(2, '0')}
+                    </div>
+                  )}
 
-                  {/* Controles Prev / Next no canto inferior direito */}
-                  <div className="absolute bottom-4 right-4 z-20 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCarouselIdx((prev) => (prev === 0 ? galleryPhotos.length - 1 : prev - 1))}
-                      className="w-9 h-9 rounded-full bg-white/95 hover:bg-white text-[#F49853] shadow-lg border border-orange-100 flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
-                      aria-label={tr('Foto anterior', 'Previous photo')}
-                    >
-                      <ChevronLeft size={18} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCarouselIdx((prev) => (prev + 1) % galleryPhotos.length)}
-                      className="w-9 h-9 rounded-full bg-white/95 hover:bg-white text-[#F49853] shadow-lg border border-orange-100 flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
-                      aria-label={tr('Próxima foto', 'Next photo')}
-                    >
-                      <ChevronRight size={18} />
-                    </button>
-                  </div>
+                  {/* Controles Prev / Next no canto inferior direito (apenas quando houver mais de 1 foto) */}
+                  {galleryPhotos.length > 1 && (
+                    <div className="absolute bottom-4 right-4 z-20 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCarouselIdx((prev) => (prev === 0 ? galleryPhotos.length - 1 : prev - 1))}
+                        className="w-9 h-9 rounded-full bg-white/95 hover:bg-white text-[#F49853] shadow-lg border border-orange-100 flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                        aria-label={tr('Foto anterior', 'Previous photo')}
+                      >
+                        <ChevronLeft size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCarouselIdx((prev) => (prev + 1) % galleryPhotos.length)}
+                        className="w-9 h-9 rounded-full bg-white/95 hover:bg-white text-[#F49853] shadow-lg border border-orange-100 flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                        aria-label={tr('Próxima foto', 'Next photo')}
+                      >
+                        <ChevronRight size={18} />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Etiqueta Flutuante no Canto Inferior Esquerdo (Padrão Referência + YAH Hope) */}
@@ -762,29 +730,31 @@ export function Accountability2026() {
                 </div>
               </div>
 
-              {/* Miniaturas clicáveis abaixo do card empilhado */}
-              <div className="flex items-center justify-center gap-2 mt-7 max-w-[440px] mx-auto">
-                {galleryPhotos.map((photo, idx) => (
-                  <button
-                    key={photo.src}
-                    type="button"
-                    onClick={() => setCarouselIdx(idx)}
-                    className={cn(
-                      'w-10 h-10 sm:w-11 sm:h-11 rounded-xl overflow-hidden border-2 transition-all cursor-pointer shrink-0',
-                      carouselIdx === idx
-                        ? 'border-[#F49853] ring-2 ring-[#F49853]/30 scale-105 shadow-md'
-                        : 'border-orange-100 opacity-60 hover:opacity-100'
-                    )}
-                    title={photo.title}
-                  >
-                    <img
-                      src={photo.src}
-                      alt={photo.alt}
-                      className="w-full h-full object-cover object-top"
-                    />
-                  </button>
-                ))}
-              </div>
+              {/* Miniaturas clicáveis abaixo do card empilhado (apenas quando houver mais de 1 foto) */}
+              {galleryPhotos.length > 1 && (
+                <div className="flex items-center justify-center gap-2 mt-7 max-w-[440px] mx-auto">
+                  {galleryPhotos.map((photo, idx) => (
+                    <button
+                      key={photo.src}
+                      type="button"
+                      onClick={() => setCarouselIdx(idx)}
+                      className={cn(
+                        'w-10 h-10 sm:w-11 sm:h-11 rounded-xl overflow-hidden border-2 transition-all cursor-pointer shrink-0',
+                        carouselIdx === idx
+                          ? 'border-[#F49853] ring-2 ring-[#F49853]/30 scale-105 shadow-md'
+                          : 'border-orange-100 opacity-60 hover:opacity-100'
+                      )}
+                      title={photo.title}
+                    >
+                      <img
+                        src={photo.src}
+                        alt={photo.alt}
+                        className="w-full h-full object-cover object-top"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </section>
