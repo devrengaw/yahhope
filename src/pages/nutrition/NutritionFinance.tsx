@@ -144,7 +144,10 @@ export function NutritionFinance() {
       Number(t.original_amount ?? (t.exchange_rate ? t.amount / t.exchange_rate : 0)) || 0;
 
     // 1. Métricas de Todos os Meses (Geral / Acumulado Histórico Realizado)
-    const allIncomes = transactions.filter(t => t.type === 'income' && t.status === 'completed');
+    // Repasses internos (isInternalRepasseTransaction) são contabilizados assim como na Central Financeira ADM e no Modal de Repasse
+    const allIncomes = transactions.filter(
+      t => t.type === 'income' && (t.status === 'completed' || isInternalRepasseTransaction(t))
+    );
     const allExpenses = transactions.filter(t => t.type === 'expense');
     const allCompletedExpenses = allExpenses.filter(t => t.status === 'completed');
 
@@ -169,7 +172,7 @@ export function NutritionFinance() {
       .reduce((acc, t) => acc + getMznVal(t), 0);
 
     const periodPendingIncomes = transactions.filter(
-      t => t.type === 'income' && t.status === 'pending' && matchesSelected(t.date)
+      t => t.type === 'income' && t.status === 'pending' && !isInternalRepasseTransaction(t) && matchesSelected(t.date)
     );
     const periodPendingIncome = periodPendingIncomes.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 

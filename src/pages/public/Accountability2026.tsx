@@ -237,7 +237,7 @@ export function Accountability2026() {
 
     const periodTxs = transactions.filter(t => matchesPeriod(t.date));
     const externalIncomes = periodTxs.filter(t => t.type === 'income' && !isInternalRepasse(t) && t.status === 'completed');
-    const repasses = periodTxs.filter(t => isInternalRepasse(t) && t.status === 'completed');
+    const repasses = periodTxs.filter(t => isInternalRepasse(t));
     const completedExpenses = periodTxs.filter(t => t.type === 'expense' && t.status === 'completed');
 
     const totalIncome = externalIncomes.reduce((acc, t) => acc + Number(t.amount || 0), 0);
@@ -263,7 +263,7 @@ export function Accountability2026() {
     const cumProjectOwnIncomes = cumExternalIncomes
       .filter(t => isProjectOwnIncomeTransaction(t))
       .reduce((acc, t) => acc + Number(t.amount || 0), 0);
-    const cumRepassedList = cumTxs.filter(t => isInternalRepasse(t) && t.status === 'completed');
+    const cumRepassedList = cumTxs.filter(t => isInternalRepasse(t));
     const cumRepassed = cumRepassedList.reduce((acc, t) => acc + Number(t.amount || 0), 0);
     const cumCompletedExpenses = cumTxs.filter(t => t.type === 'expense' && t.status === 'completed');
     const cumGlobalExpenses = cumCompletedExpenses

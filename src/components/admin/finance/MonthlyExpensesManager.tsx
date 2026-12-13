@@ -541,11 +541,11 @@ export function MonthlyExpensesManager({
     const projTxs = transactions.filter(matchesProject);
 
     const periodRepassesList = projTxs.filter(
-      t => isInternalRepasseTransaction(t) && t.status === 'completed' && matchesPeriod(t.date)
+      t => isInternalRepasseTransaction(t) && matchesPeriod(t.date)
     );
     const periodRepassed = periodRepassesList.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
     const cumRepassed = projTxs
-      .filter(t => isInternalRepasseTransaction(t) && t.status === 'completed' && matchesUpToPeriod(t.date))
+      .filter(t => isInternalRepasseTransaction(t) && matchesUpToPeriod(t.date))
       .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
     const periodOwnIncome = projTxs
