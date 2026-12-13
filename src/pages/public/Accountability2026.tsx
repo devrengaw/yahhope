@@ -1030,12 +1030,12 @@ export function Accountability2026() {
                 {tr('Meta 01 • Nutrição & Saúde', 'Goal 01 • Nutrition & Health')}
               </span>
               <h3 className="text-base font-heading font-black text-slate-900">
-                {tr('Expandir o alcance da Casa Nutri', 'Expand Casa Nutri’s reach')}
+                {tr('Expandir a Casa Nutri para atender 20 crianças', 'Expand Casa Nutri to care for 20 children')}
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 font-gotham-light leading-relaxed">
                 {tr(
-                  'Aumentar o número de crianças e famílias acompanhadas regularmente em Moçambique, garantindo suplementação, alimentação e monitoramento clínico contínuo.',
-                  'Increase the number of children and families regularly cared for in Mozambique, ensuring supplementation, food security, and ongoing clinical monitoring.'
+                  'Mudar para um espaço maior e ampliar o atendimento da Casa Nutri para acompanhar 20 crianças e suas famílias regularmente em Moçambique, garantindo suplementação, alimentação e monitoramento clínico contínuo.',
+                  'Move to a larger space and expand Casa Nutri to care for 20 children and their families regularly in Mozambique, ensuring supplementation, food security, and ongoing clinical monitoring.'
                 )}
               </p>
             </div>
