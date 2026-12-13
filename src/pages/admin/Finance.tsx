@@ -640,6 +640,30 @@ export function Finance() {
 
     const totalMonthlyFixed = fixedExpense + projectsFixedCost;
 
+    const periodCategoryExpenses = (() => {
+      const map = new Map<string, { id: string; name: string; amount: number; count: number }>();
+      periodExpenses
+        .filter(t => t.status === 'completed')
+        .forEach(t => {
+          const catId = t.category_id || 'sem_categoria';
+          const catObj = categories.find(c => c.id === catId);
+          const name = catObj?.name || 'Outras Despesas Operacionais';
+          const existing = map.get(catId);
+          if (existing) {
+            existing.amount += Number(t.amount || 0);
+            existing.count += 1;
+          } else {
+            map.set(catId, { id: catId, name, amount: Number(t.amount || 0), count: 1 });
+          }
+        });
+      return Array.from(map.values())
+        .sort((a, b) => b.amount - a.amount)
+        .map(c => ({
+          ...c,
+          percentage: periodCompletedExpenses > 0 ? Math.round((c.amount / periodCompletedExpenses) * 100) : 0
+        }));
+    })();
+
     return {
       periodIncomeTotal,
       periodCentralIncomes,
@@ -675,9 +699,10 @@ export function Finance() {
       projectedConsolidatedBalance,
       totalMonthlyFixed,
       fixedExpense,
-      projectsFixedCost
+      projectsFixedCost,
+      periodCategoryExpenses
     };
-  }, [transactions, projects, selectedMonth, currentMonthKey, gatewayFeeConfig]);
+  }, [transactions, projects, categories, selectedMonth, currentMonthKey, gatewayFeeConfig]);
 
   // ============================================================================
   // PAINEL DE PROJETOS E REPASSES (CASA NUTRI, COMUNICAÇÃO E PROJETOS ATIVOS)
@@ -3419,6 +3444,7 @@ export function Finance() {
             projectsCash={flowStats.projectsInternalBalance}
             consolidatedCash={flowStats.consolidatedCashBalance}
             projectCards={projectCardsData.cards}
+            categoryExpenses={flowStats.periodCategoryExpenses}
           />
         )}
 

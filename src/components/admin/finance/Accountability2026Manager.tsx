@@ -18,7 +18,8 @@ import {
   Eye,
   Save,
   Sparkles,
-  Heart
+  Heart,
+  Tag
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import {
@@ -45,6 +46,14 @@ interface ProjectCardSummary {
   coveragePct: number;
 }
 
+interface CategoryExpenseSummary {
+  id: string;
+  name: string;
+  amount: number;
+  count: number;
+  percentage: number;
+}
+
 interface Accountability2026ManagerProps {
   selectedPeriodLabel: string;
   incomeTotal: number;
@@ -57,6 +66,7 @@ interface Accountability2026ManagerProps {
   projectsCash: number;
   consolidatedCash: number;
   projectCards: ProjectCardSummary[];
+  categoryExpenses?: CategoryExpenseSummary[];
 }
 
 export function Accountability2026Manager({
@@ -70,7 +80,8 @@ export function Accountability2026Manager({
   centralCash,
   projectsCash,
   consolidatedCash,
-  projectCards
+  projectCards,
+  categoryExpenses = []
 }: Accountability2026ManagerProps) {
   const [config, setConfig] = useState<AccountabilityConfig>(() => getLocalAccountabilityConfig());
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -444,6 +455,55 @@ export function Accountability2026Manager({
             ))}
           </div>
         </div>
+
+        {/* 5. Gastos por Categoria */}
+        {categoryExpenses.length > 0 && (
+          <div className="bg-slate-50/70 rounded-3xl p-6 border border-slate-200/80 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1">
+                  <Tag size={11} /> Aplicação por Categoria
+                </span>
+                <h4 className="text-sm font-black text-slate-900">
+                  Gastos por Categoria ({categoryExpenses.length})
+                </h4>
+              </div>
+              <span className="text-xs font-black text-rose-600">
+                Total: R$ {expenseTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {categoryExpenses.map(cat => (
+                <div
+                  key={cat.id}
+                  className="bg-white p-4 rounded-2xl border border-slate-200/80 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <strong className="text-slate-900 block">{cat.name}</strong>
+                      <span className="text-[10px] text-slate-400 font-bold">
+                        {cat.count} {cat.count === 1 ? 'lançamento efetivado' : 'lançamentos efetivados'}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <strong className="text-slate-900 block">
+                        R$ {cat.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </strong>
+                      <span className="text-[10px] font-black text-amber-700">{cat.percentage}%</span>
+                    </div>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#F49853] to-amber-600 rounded-full"
+                      style={{ width: `${Math.max(3, cat.percentage)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

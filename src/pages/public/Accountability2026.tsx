@@ -19,7 +19,8 @@ import {
   Globe,
   QrCode,
   Layers,
-  Target
+  Target,
+  Tag
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { SEO } from '../../components/common/SEO';
@@ -33,6 +34,11 @@ import {
   isInternalRepasseTransaction,
   isProjectOwnIncomeTransaction
 } from '../../services/financeTransactionService';
+import {
+  fetchAndSyncCategories,
+  getLocalCategories,
+  TransactionCategory
+} from '../../services/financeCategoryService';
 import {
   getGatewayFeeConfig,
   resolveTransactionGatewayAmounts
@@ -80,6 +86,7 @@ export function Accountability2026() {
   const [config, setConfig] = useState<AccountabilityConfig>(() => getLocalAccountabilityConfig());
   const [transactions, setTransactions] = useState<PublicTx[]>([]);
   const [projects, setProjects] = useState<PublicProject[]>([]);
+  const [categories, setCategories] = useState<TransactionCategory[]>(() => getLocalCategories());
   const [loading, setLoading] = useState(true);
   const [selectedYear, setSelectedYear] = useState<'2026' | 'all'>('2026');
   const [translationRevision, setTranslationRevision] = useState(0);
@@ -113,6 +120,12 @@ export function Accountability2026() {
       queueIfNeeded(p.category);
     }
 
+    for (const c of categories) {
+      if (c.type === 'expense') {
+        queueIfNeeded(c.name);
+      }
+    }
+
     if (toTranslate.size === 0) return;
 
     let cancelled = false;
@@ -132,14 +145,18 @@ export function Accountability2026() {
     const loadAll = async () => {
       setLoading(true);
       try {
-        const [cfg, txRes, projRes] = await Promise.all([
+        const [cfg, txRes, projRes, syncedCats] = await Promise.all([
           fetchAccountabilityConfig(),
           supabase.from('finance_transactions').select('*').order('date', { ascending: false }),
-          supabase.from('projects').select('*').order('created_at', { ascending: false })
+          supabase.from('projects').select('*').order('created_at', { ascending: false }),
+          fetchAndSyncCategories()
         ]);
 
         if (!mounted) return;
         setConfig(cfg);
+        if (syncedCats && syncedCats.length > 0) {
+          setCategories(syncedCats);
+        }
 
         if (txRes.data) {
           const activeFeeCfg = getGatewayFeeConfig();
@@ -372,6 +389,34 @@ export function Accountability2026() {
         )
     ];
 
+    // Gastos agrupados por categoria
+    const categoryTotalsMap = new Map<string, { id: string; name: string; amount: number; count: number }>();
+    completedExpenses.forEach(exp => {
+      const catId = exp.category_id || 'sem_categoria';
+      const foundCat = categories.find(c => c.id === catId);
+      const rawName = foundCat?.name || tr('Outras Despesas Operacionais', 'Other Operating Expenses');
+      const displayName = foundCat ? (translateDynamic(rawName) || rawName) : rawName;
+      const existing = categoryTotalsMap.get(catId);
+      if (existing) {
+        existing.amount += Number(exp.amount || 0);
+        existing.count += 1;
+      } else {
+        categoryTotalsMap.set(catId, {
+          id: catId,
+          name: displayName,
+          amount: Number(exp.amount || 0),
+          count: 1
+        });
+      }
+    });
+
+    const categoryExpenses = Array.from(categoryTotalsMap.values())
+      .sort((a, b) => b.amount - a.amount)
+      .map(cat => ({
+        ...cat,
+        percentage: totalExpense > 0 ? Math.round((cat.amount / totalExpense) * 100) : 0
+      }));
+
     return {
       totalIncome,
       padrinhosIncome,
@@ -382,9 +427,10 @@ export function Accountability2026() {
       centralCash,
       projectsCash,
       consolidatedCash,
-      executedProjects
+      executedProjects,
+      categoryExpenses
     };
-  }, [transactions, projects, selectedYear, isEn, tr, translationRevision]);
+  }, [transactions, projects, categories, selectedYear, isEn, tr, translationRevision]);
 
   const showNumbers = config.mode === 'published' || config.showLiveNumbers || forceLivePreview;
   const cache = isEn ? getTranslationCache() : {};
@@ -886,6 +932,75 @@ export function Accountability2026() {
             })}
           </div>
         </section>
+
+        {/* GASTOS POR CATEGORIA */}
+        {summary.categoryExpenses.length > 0 && (
+          <section className="bg-white rounded-3xl p-6 sm:p-10 border border-orange-100 shadow-xl shadow-orange-950/5 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-orange-100 pb-6">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-gotham-bold uppercase tracking-wider bg-orange-50 text-[#C2580E] border border-orange-200/80 mb-2">
+                  <Tag size={12} className="text-[#F49853]" /> {tr('Aplicação por Categoria', 'Allocation by Category')}
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-heading font-black text-slate-900 tracking-tight">
+                  {tr('Para Onde Foi Cada Centavo', 'Where Every Cent Went')}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 font-gotham-light mt-1">
+                  {tr(
+                    'Detalhamento transparente dos gastos efetivados distribuídos por categoria de aplicação.',
+                    'Transparent breakdown of executed expenses distributed by allocation category.'
+                  )}
+                </p>
+              </div>
+              {showNumbers && (
+                <div className="text-left sm:text-right bg-[#FFFBF7] px-4 py-2.5 rounded-2xl border border-orange-100 shrink-0">
+                  <span className="text-[10px] font-gotham-bold uppercase tracking-wider text-slate-400 block">
+                    {tr('Total Executado', 'Total Executed')}
+                  </span>
+                  <span className="text-lg font-heading font-black text-rose-600">
+                    R$ {summary.totalExpense.toLocaleString(isEn ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {summary.categoryExpenses.map((cat) => (
+                <div
+                  key={cat.id}
+                  className="bg-[#FFFBF7] rounded-2xl p-4 sm:p-5 border border-orange-100 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-heading font-black text-slate-900">{cat.name}</h3>
+                      <span className="text-[11px] font-gotham-light text-slate-500">
+                        {cat.count} {cat.count === 1 ? tr('lançamento efetivado', 'executed item') : tr('lançamentos efetivados', 'executed items')}
+                      </span>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-sm sm:text-base font-heading font-black text-slate-900 block">
+                        {showNumbers
+                          ? `R$ ${cat.amount.toLocaleString(isEn ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2 })}`
+                          : tr('Em consolidação', 'Consolidating')}
+                      </span>
+                      {showNumbers && (
+                        <span className="text-[11px] font-gotham-bold text-[#C2580E]">
+                          {cat.percentage}% {tr('do total', 'of total')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="w-full h-2 bg-orange-100/70 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#F49853] to-[#C2580E] rounded-full transition-all duration-700"
+                      style={{ width: `${showNumbers ? Math.max(3, cat.percentage) : 100}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* VISÃO 2027 & NOSSAS METAS (APÓS OS VALORES) */}
         <section className="bg-gradient-to-br from-orange-50/80 via-[#FFFBF7] to-amber-50/60 rounded-3xl p-6 sm:p-10 border border-orange-200/70 shadow-sm space-y-6">
