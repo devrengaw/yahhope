@@ -11,7 +11,7 @@ import { RichTextEditor } from '../../components/admin/communication/RichTextEdi
 import { CommEmailCampaigns } from './CommEmailCampaigns';
 import { sponsorshipService } from '../../services/sponsorshipService';
 import { isSpamOrMockUser } from '../../utils/userCleanup';
-import { DEFAULT_KIT_PICKUP_TEMPLATE } from '../../services/productKitsService';
+import { DEFAULT_KIT_PICKUP_TEMPLATE, listKitDistributions, sendKitQrCodeEmail } from '../../services/productKitsService';
 
 type TemplateType = 'donation_thank_you' | 'accountability' | 'new_admin_user' | 'new_sponsor' | 'new_maintainer' | 'kit_pickup_invite';
 
@@ -361,6 +361,22 @@ export function CommEmailTemplates() {
             map.set(email, { email, name, subtitle: 'Mantenedor cadastrado' });
           }
         }
+      } else if (tab === 'kit_pickup_invite') {
+        const distributions = await listKitDistributions();
+        for (const dist of distributions) {
+          const email = (dist.email || '').trim().toLowerCase();
+          if (!email) continue;
+          const name = (dist.full_name || email.split('@')[0]).trim();
+          if (!map.has(email)) {
+            const kitLabel = dist.kit?.name || 'Kit não atribuído';
+            const statusLabel = dist.status === 'delivered' ? 'Entregue' : 'Pendente';
+            map.set(email, {
+              email,
+              name,
+              subtitle: `${kitLabel} • ${dist.qr_code_token} (${statusLabel})`
+            });
+          }
+        }
       } else if (tab === 'donation_thank_you') {
         const [{ data: donations }, { data: users }] = await Promise.all([
           supabase.from('donations').select('donor_email, donor_name, amount').order('created_at', { ascending: false }).limit(200),
@@ -473,6 +489,19 @@ export function CommEmailTemplates() {
             if (!res.success) {
               throw new Error(res.error || 'Falha no envio');
             }
+          } else if (activeTab === 'kit_pickup_invite') {
+            const { data: dist } = await supabase
+              .from('kit_distributions')
+              .select('*, kit:product_kits(*)')
+              .ilike('email', recipient.email)
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+
+            if (!dist) {
+              throw new Error('Pessoa não encontrada na lista de Kits (sincronize no módulo Produtos -> Kits).');
+            }
+            await sendKitQrCodeEmail(dist as any);
           } else {
             const replaceVars = (str: string) =>
               (str || '')

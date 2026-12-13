@@ -24,6 +24,8 @@ import { isNative, initializeNativeApp } from '../../lib/capacitor';
 import { DonationModal } from '../common/DonationModal';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { KitDistribution, listMyKitDistributions } from '../../services/productKitsService';
+import { supabase } from '../../lib/supabase';
 
 export function MobileDonorLayout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
@@ -46,11 +48,44 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
 
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [myKits, setMyKits] = useState<KitDistribution[]>([]);
 
   useEffect(() => {
     // Setup native mobile hooks
     initializeNativeApp();
   }, []);
+
+  useEffect(() => {
+    if (!user?.id && !user?.email) return;
+    let active = true;
+
+    const loadMyKits = async () => {
+      try {
+        const data = await listMyKitDistributions(user?.id, user?.email);
+        if (active) setMyKits(data);
+      } catch {
+        // Ignore if table not yet migrated
+      }
+    };
+
+    loadMyKits();
+
+    const channel = supabase
+      .channel(`portal-profile-kits-${user?.id || 'guest'}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'kit_distributions' },
+        () => {
+          loadMyKits();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, user?.email, isProfileOpen]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
@@ -372,6 +407,50 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
               <div className="inline-flex items-center gap-1.5 mt-2 bg-amber-100 text-amber-800 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full">
                 <Heart size={12} fill="currentColor" /> {tr('Apoiador Ativo', 'Active Supporter')}
               </div>
+
+              {myKits.length > 0 && (
+                <div className="mt-3 space-y-1.5">
+                  {myKits.map((k) => (
+                    <Link
+                      key={k.id}
+                      to="/portal/kits"
+                      onClick={() => setIsProfileOpen(false)}
+                      className={`block p-2.5 rounded-2xl border text-left transition-all ${
+                        k.status === 'delivered'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                          : 'bg-teal-50 border-teal-200 text-teal-900 hover:bg-teal-100/70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black truncate">
+                          {k.kit?.name || tr('Kit YAH Hope', 'YAH Hope Kit')}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                            k.status === 'delivered'
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-amber-500 text-white'
+                          }`}
+                        >
+                          {k.status === 'delivered'
+                            ? tr('Kit Retirado', 'Kit Picked Up')
+                            : tr('Disponível', 'Available')}
+                        </span>
+                      </div>
+                      {k.status === 'delivered' && k.delivered_at ? (
+                        <p className="text-[10px] text-emerald-700 mt-0.5">
+                          {tr('Retirado em', 'Picked up on')}{' '}
+                          {new Date(k.delivered_at).toLocaleDateString(isEn ? 'en-US' : 'pt-BR')}
+                        </p>
+                      ) : (
+                        <p className="text-[10px] text-teal-700 mt-0.5">
+                          {tr('Toque para abrir seu QR Code de retirada', 'Tap to open your pickup QR Code')}
+                        </p>
+                      )}
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Profile Menu Links */}

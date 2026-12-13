@@ -604,12 +604,151 @@ export const DEFAULT_KIT_PICKUP_TEMPLATE = {
   cta_url: '/portal/kits',
 };
 
-function applyTemplateVariables(text: string, vars: Record<string, string>): string {
+export function applyTemplateVariables(text: string, vars: Record<string, string>): string {
   let result = text || '';
   for (const [key, val] of Object.entries(vars)) {
-    result = result.split(`{{${key}}}`).join(val);
+    result = result.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'gi'), val);
   }
   return result;
+}
+
+export async function resolveEmailVariablesForRecipient(
+  rawEmail: string,
+  fallbackName?: string
+): Promise<Record<string, string>> {
+  const cleanEmail = (rawEmail || '').trim().toLowerCase();
+  let fullName = fallbackName || '';
+  let phone = '';
+  let address = '';
+  let partnerSince = '';
+  let isMantenedor = false;
+  let isPadrinho = false;
+  let isEsporadico = false;
+  let kitName = '';
+  let kitDesc = '';
+  let qrToken = '';
+
+  if (cleanEmail) {
+    const [{ data: kitRow }, { data: userRow }, { data: spRows }, { data: donRows }] = await Promise.all([
+      supabase
+        .from('kit_distributions')
+        .select('*, kit:product_kits(name, description)')
+        .ilike('email', cleanEmail)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('users')
+        .select('name, phone, address, role, created_at')
+        .ilike('email', cleanEmail)
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('sponsorships')
+        .select('donor_name, donor_phone, child_id, created_at')
+        .ilike('donor_email', cleanEmail)
+        .limit(5),
+      supabase
+        .from('donations')
+        .select('donor_name, donor_phone, recurrence, type, is_sponsorship, stripe_subscription_id, paid_at, created_at')
+        .ilike('donor_email', cleanEmail)
+        .limit(10),
+    ]);
+
+    if (kitRow) {
+      if (kitRow.full_name) fullName = kitRow.full_name;
+      if (kitRow.phone) phone = kitRow.phone;
+      if (kitRow.address) address = kitRow.address;
+      if (kitRow.partner_since) partnerSince = kitRow.partner_since;
+      isMantenedor = Boolean(kitRow.is_mantenedor);
+      isPadrinho = Boolean(kitRow.is_padrinho);
+      isEsporadico = Boolean(kitRow.is_esporadico);
+      qrToken = kitRow.qr_code_token || '';
+      const kitObj = Array.isArray(kitRow.kit) ? kitRow.kit[0] : kitRow.kit;
+      if (kitObj?.name) kitName = kitObj.name;
+      if (kitObj?.description) kitDesc = kitObj.description;
+    }
+
+    if (userRow) {
+      if (!fullName && userRow.name) fullName = userRow.name;
+      if (!phone && userRow.phone) phone = userRow.phone;
+      if (!address && userRow.address) address = userRow.address;
+      if (!partnerSince && userRow.created_at) partnerSince = userRow.created_at;
+      const uRole = String(userRow.role || '').toUpperCase();
+      if (uRole === 'SPONSOR' || uRole === 'PADRINHO') isPadrinho = true;
+      if (uRole === 'MANTENEDOR') isMantenedor = true;
+    }
+
+    if (Array.isArray(spRows)) {
+      for (const sp of spRows) {
+        if (!fullName && sp.donor_name) fullName = sp.donor_name;
+        if (!phone && sp.donor_phone) phone = sp.donor_phone;
+        if (!partnerSince && sp.created_at) partnerSince = sp.created_at;
+        if (sp.child_id) isPadrinho = true;
+        else isMantenedor = true;
+      }
+    }
+
+    if (Array.isArray(donRows)) {
+      for (const d of donRows) {
+        if (!fullName && d.donor_name) fullName = d.donor_name;
+        if (!phone && d.donor_phone) phone = d.donor_phone;
+        const dDate = d.paid_at || d.created_at;
+        if (!partnerSince && dDate) partnerSince = dDate;
+        if (d.is_sponsorship || d.type === 'sponsorship') isPadrinho = true;
+        else if (d.stripe_subscription_id || d.recurrence === 'monthly' || d.type === 'monthly') isMantenedor = true;
+        else isEsporadico = true;
+      }
+    }
+  }
+
+  if (!fullName) {
+    fullName = cleanEmail ? cleanEmail.split('@')[0] : 'Amigo(a)';
+  }
+
+  const roles: string[] = [];
+  if (isMantenedor) roles.push('Mantenedora');
+  if (isPadrinho) roles.push('Padrinha');
+  if (isEsporadico) roles.push('Doador(a) Esporádico(a)');
+  const perfilLabel = roles.length > 0 ? roles.join(' • ') : 'Parceiro(a) YAH Hope';
+
+  const partnerSinceFormatted = partnerSince
+    ? new Date(partnerSince).toLocaleDateString('pt-BR')
+    : 'nossa jornada';
+
+  const finalKitName = kitName || 'Kit Especial YAH Hope';
+  const finalQrToken = qrToken || `YAH-KIT-${cleanEmail.slice(0, 4).toUpperCase() || '0000'}`;
+  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=${encodeURIComponent(
+    finalQrToken
+  )}`;
+
+  const qrCodeHtmlBlock = `
+    <div style="margin:24px 0;padding:24px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;text-align:center;">
+      <p style="margin:0 0 12px;font-size:13px;font-weight:700;color:#0f172a;text-transform:uppercase;letter-spacing:0.05em;">
+        Seu QR Code de Retirada
+      </p>
+      <img src="${qrImageUrl}" alt="QR Code ${finalQrToken}" width="200" height="200" style="display:block;margin:0 auto;border-radius:12px;background:#ffffff;padding:8px;border:1px solid #cbd5e1;" />
+      <p style="margin:14px 0 4px;font-size:12px;color:#64748b;">Código de identificação:</p>
+      <p style="margin:0;font-family:monospace;font-size:16px;font-weight:700;color:#0f172a;letter-spacing:0.08em;">
+        ${finalQrToken}
+      </p>
+    </div>
+  `;
+
+  return {
+    nome: fullName,
+    nome_doador: fullName,
+    email: cleanEmail || rawEmail || '',
+    celular: phone || 'Não informado',
+    endereco: address || 'Não informado',
+    perfil_apoiador: perfilLabel,
+    parceiro_desde: partnerSinceFormatted,
+    kit_nome: finalKitName,
+    kit_descricao: kitDesc,
+    qr_code_token: finalQrToken,
+    qr_code_url: qrImageUrl,
+    qr_code_html: qrCodeHtmlBlock,
+  };
 }
 
 export async function sendKitQrCodeEmail(distribution: KitDistribution): Promise<void> {

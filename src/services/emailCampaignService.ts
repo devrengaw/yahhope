@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { isSpamOrMockUser } from '../utils/userCleanup';
+import { applyTemplateVariables, resolveEmailVariablesForRecipient } from './productKitsService';
 
 export interface EmailCampaign {
   id: string;
@@ -457,21 +458,25 @@ export const emailCampaignService = {
     return campaign as EmailCampaign;
   },
 
-  // Enviar e-mail de teste
+  // Enviar e-mail de teste (com dados reais do destinatário e sem prefixo [TESTE])
   async sendTestEmail(campaignId: string, testEmail: string, directPayload?: Partial<EmailCampaign>): Promise<any> {
+    const vars = await resolveEmailVariablesForRecipient(testEmail);
     const payload = {
       campaignId,
-      isTest: true,
-      testEmail,
-      subject: directPayload?.subject,
-      body_html: directPayload?.body_html,
-      heading: directPayload?.heading,
-      preheader: directPayload?.preheader,
+      isTransactional: true,
+      to: testEmail,
+      recipientName: vars.nome_doador,
+      subject: applyTemplateVariables(directPayload?.subject || '', vars),
+      body_html: applyTemplateVariables(directPayload?.body_html || '', vars),
+      heading: applyTemplateVariables(directPayload?.heading || '', vars),
+      preheader: applyTemplateVariables(directPayload?.preheader || '', vars),
       sender_name: directPayload?.sender_name,
       sender_email: directPayload?.sender_email,
       has_cta: directPayload?.has_cta,
       cta_text: directPayload?.cta_text,
-      cta_url: directPayload?.cta_url
+      cta_url: applyTemplateVariables(directPayload?.cta_url || '', vars),
+      dispatchSource: 'manual',
+      dispatchTitle: directPayload?.title || vars.kit_nome,
     };
 
     let lastError: any = null;

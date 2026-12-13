@@ -3,6 +3,7 @@ import { Package, CheckCircle2, Clock, QrCode } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { KitDistribution, listMyKitDistributions } from '../../services/productKitsService';
 import { QrCodeDisplay } from '../../components/common/QrCodeDisplay';
+import { supabase } from '../../lib/supabase';
 
 export function PortalKits() {
   const { user } = useAuth();
@@ -26,8 +27,23 @@ export function PortalKits() {
       }
     }
     load();
+
+    if (!user) return () => { active = false; };
+
+    const channel = supabase
+      .channel(`portal-kits-page-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'kit_distributions' },
+        () => {
+          load();
+        }
+      )
+      .subscribe();
+
     return () => {
       active = false;
+      supabase.removeChannel(channel);
     };
   }, [user?.id, user?.email]);
 

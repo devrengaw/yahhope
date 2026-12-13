@@ -297,13 +297,160 @@ serve(async (req) => {
       return content
     }
 
+    // Helper para buscar dados reais do apoiador e do Kit (para substituir {{...}} sem deixar códigos no e-mail)
+    const resolveRecipientVars = async (email: string, fallbackName: string): Promise<Record<string, string>> => {
+      const cleanEmail = (email || '').trim().toLowerCase()
+      let fullName = (fallbackName && fallbackName !== 'Destinatário Teste' && fallbackName !== 'Usuário Teste') ? fallbackName : ''
+      let phone = ''
+      let address = ''
+      let partnerSince = ''
+      let isMantenedor = false
+      let isPadrinho = false
+      let isEsporadico = false
+      let kitName = ''
+      let kitDesc = ''
+      let qrToken = ''
+
+      if (cleanEmail) {
+        const [{ data: kitRow }, { data: userRow }, { data: spRows }, { data: donRows }] = await Promise.all([
+          supabase
+            .from('kit_distributions')
+            .select('*, kit:product_kits(name, description)')
+            .ilike('email', cleanEmail)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+          supabase
+            .from('users')
+            .select('name, phone, address, role, created_at')
+            .ilike('email', cleanEmail)
+            .limit(1)
+            .maybeSingle(),
+          supabase
+            .from('sponsorships')
+            .select('donor_name, donor_phone, child_id, created_at, status')
+            .ilike('donor_email', cleanEmail)
+            .limit(5),
+          supabase
+            .from('donations')
+            .select('donor_name, donor_phone, recurrence, type, is_sponsorship, stripe_subscription_id, paid_at, created_at, status')
+            .ilike('donor_email', cleanEmail)
+            .limit(10)
+        ])
+
+        if (kitRow) {
+          if (kitRow.full_name) fullName = kitRow.full_name
+          if (kitRow.phone) phone = kitRow.phone
+          if (kitRow.address) address = kitRow.address
+          if (kitRow.partner_since) partnerSince = kitRow.partner_since
+          isMantenedor = Boolean(kitRow.is_mantenedor)
+          isPadrinho = Boolean(kitRow.is_padrinho)
+          isEsporadico = Boolean(kitRow.is_esporadico)
+          qrToken = kitRow.qr_code_token || ''
+          const kitObj = Array.isArray(kitRow.kit) ? kitRow.kit[0] : kitRow.kit
+          if (kitObj?.name) kitName = kitObj.name
+          if (kitObj?.description) kitDesc = kitObj.description
+        }
+
+        if (userRow) {
+          if (!fullName && userRow.name) fullName = userRow.name
+          if (!phone && userRow.phone) phone = userRow.phone
+          if (!address && userRow.address) address = userRow.address
+          if (!partnerSince && userRow.created_at) partnerSince = userRow.created_at
+          const uRole = String(userRow.role || '').toUpperCase()
+          if (uRole === 'SPONSOR' || uRole === 'PADRINHO') isPadrinho = true
+          if (uRole === 'MANTENEDOR') isMantenedor = true
+        }
+
+        if (Array.isArray(spRows) && spRows.length > 0) {
+          for (const sp of spRows) {
+            if (!fullName && sp.donor_name) fullName = sp.donor_name
+            if (!phone && sp.donor_phone) phone = sp.donor_phone
+            if (!partnerSince && sp.created_at) partnerSince = sp.created_at
+            if (sp.child_id) isPadrinho = true
+            else isMantenedor = true
+          }
+        }
+
+        if (Array.isArray(donRows) && donRows.length > 0) {
+          for (const d of donRows) {
+            if (!fullName && d.donor_name) fullName = d.donor_name
+            if (!phone && d.donor_phone) phone = d.donor_phone
+            const dDate = d.paid_at || d.created_at
+            if (!partnerSince && dDate) partnerSince = dDate
+            if (d.is_sponsorship || d.type === 'sponsorship') isPadrinho = true
+            else if (d.stripe_subscription_id || d.recurrence === 'monthly' || d.type === 'monthly') isMantenedor = true
+            else isEsporadico = true
+          }
+        }
+      }
+
+      if (!fullName) {
+        fullName = cleanEmail ? cleanEmail.split('@')[0] : 'Amigo(a)'
+      }
+
+      const roles: string[] = []
+      if (isMantenedor) roles.push('Mantenedora')
+      if (isPadrinho) roles.push('Padrinha')
+      if (isEsporadico) roles.push('Doador(a) Esporádico(a)')
+      const perfilLabel = roles.length > 0 ? roles.join(' • ') : 'Parceiro(a) YAH Hope'
+
+      const partnerSinceFormatted = partnerSince
+        ? new Date(partnerSince).toLocaleDateString('pt-BR')
+        : 'nossa jornada'
+
+      const finalKitName = kitName || 'Kit Especial YAH Hope'
+      const finalQrToken = qrToken || `YAH-KIT-${cleanEmail.slice(0, 4).toUpperCase() || '0000'}`
+      const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=12&data=${encodeURIComponent(finalQrToken)}`
+
+      const qrCodeHtmlBlock = `
+        <div style="margin:24px 0;padding:24px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;text-align:center;">
+          <p style="margin:0 0 12px;font-size:13px;font-weight:700;color:#0f172a;text-transform:uppercase;letter-spacing:0.05em;">
+            Seu QR Code de Retirada
+          </p>
+          <img src="${qrImageUrl}" alt="QR Code ${finalQrToken}" width="200" height="200" style="display:block;margin:0 auto;border-radius:12px;background:#ffffff;padding:8px;border:1px solid #cbd5e1;" />
+          <p style="margin:14px 0 4px;font-size:12px;color:#64748b;">Código de identificação:</p>
+          <p style="margin:0;font-family:monospace;font-size:16px;font-weight:700;color:#0f172a;letter-spacing:0.08em;">
+            ${finalQrToken}
+          </p>
+        </div>
+      `
+
+      return {
+        nome: fullName,
+        nome_doador: fullName,
+        email: cleanEmail || email || '',
+        celular: phone || 'Não informado',
+        endereco: address || 'Não informado',
+        perfil_apoiador: perfilLabel,
+        parceiro_desde: partnerSinceFormatted,
+        kit_nome: finalKitName,
+        kit_descricao: kitDesc,
+        qr_code_token: finalQrToken,
+        qr_code_url: qrImageUrl,
+        qr_code_html: qrCodeHtmlBlock,
+      }
+    }
+
+    const applyVars = (text: string, vars: Record<string, string>) => {
+      let out = text || ''
+      for (const [k, v] of Object.entries(vars)) {
+        out = out.replace(new RegExp(`\\{\\{${k}\\}\\}`, 'gi'), v)
+      }
+      return out
+    }
+
     // Helper para gerar o HTML do e-mail com identidade visual e tracking
-    const buildEmailHtml = (bodyContent: string, recipientId: string, recipientName: string, recipientEmail: string) => {
+    const buildEmailHtml = (bodyContent: string, recipientId: string, recipientName: string, recipientEmail: string, vars?: Record<string, string>) => {
       // Personalização de tags
-      let personalizedBody = bodyContent
-        .replace(/{{nome}}/gi, recipientName || 'Amigo(a)')
-        .replace(/{{nome_doador}}/gi, recipientName || 'Amigo(a)')
-        .replace(/{{email}}/gi, recipientEmail)
+      const effectiveVars: Record<string, string> = vars || {
+        nome: recipientName || 'Amigo(a)',
+        nome_doador: recipientName || 'Amigo(a)',
+        email: recipientEmail || '',
+      }
+      const personalizedBody = applyVars(bodyContent, effectiveVars)
+      const personalizedHeading = applyVars(activeHeading, effectiveVars)
+      const personalizedPreheader = applyVars(activePreheader, effectiveVars)
 
       const formattedBody = normalizeBodyContent(personalizedBody)
 
@@ -396,7 +543,7 @@ serve(async (req) => {
           </style>
         </head>
         <body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: ${SANS_STACK}; color: #334155; -webkit-font-smoothing: antialiased;">
-          ${activePreheader ? `<div style="display: none; max-height: 0px; overflow: hidden; opacity: 0; font-size: 1px; line-height: 1px; color: #ffffff;">${activePreheader}</div>` : ''}
+          ${personalizedPreheader ? `<div style="display: none; max-height: 0px; overflow: hidden; opacity: 0; font-size: 1px; line-height: 1px; color: #ffffff;">${personalizedPreheader}</div>` : ''}
           <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f1f5f9; padding: 36px 12px; width: 100%;">
             <tr>
               <td align="center">
@@ -423,11 +570,11 @@ serve(async (req) => {
                   </tr>
 
                   <!-- Título de Destaque se houver -->
-                  ${activeHeading ? `
+                  ${personalizedHeading ? `
                   <tr>
                     <td align="center" style="padding: 8px 36px 4px 36px; text-align: center;">
                       <h1 style="margin: 0; font-family: ${SANS_STACK}; font-size: 22px; font-weight: 800; color: ${primaryColor}; line-height: 1.35; letter-spacing: -0.01em;">
-                        ${activeHeading}
+                        ${personalizedHeading}
                       </h1>
                     </td>
                   </tr>` : ''}
@@ -478,10 +625,9 @@ serve(async (req) => {
     // 3. SE FOR DISPARO DE TESTE OU TRANSACIONAL DIRETO
     if (isTest || isTransactional) {
       const recipientTarget = to || testEmail || 'contato@yahhope.com'
-      const targetName = isTransactional ? (recipientName || 'Mantenedor(a)') : 'Destinatário Teste'
-      const finalSubject = isTransactional
-        ? activeSubject
-        : (activeSubject.startsWith('[TESTE]') ? activeSubject : `[TESTE] ${activeSubject}`)
+      const recipientVars = await resolveRecipientVars(recipientTarget, recipientName || '')
+      const targetName = recipientVars.nome_doador
+      const finalSubject = applyVars(activeSubject, recipientVars)
 
       // Registra disparos transacionais/manuais/automáticos em email_campaigns para aparecerem em "Disparo & Campanhas"
       let logCampaignId = campaign?.id || null
@@ -539,7 +685,7 @@ serve(async (req) => {
         }
       }
 
-      const singleHtml = buildEmailHtml(activeBodyHtml, logRecipientId, targetName, recipientTarget)
+      const singleHtml = buildEmailHtml(activeBodyHtml, logRecipientId, targetName, recipientTarget, recipientVars)
 
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -644,7 +790,9 @@ serve(async (req) => {
           .eq('id', recipient.id)
         continue
       }
-      const emailHtml = buildEmailHtml(campaign.body_html, recipient.id, recipient.name || '', recipient.email)
+      const recipientVars = await resolveRecipientVars(recipient.email, recipient.name || '')
+      const emailHtml = buildEmailHtml(campaign.body_html, recipient.id, recipientVars.nome_doador, recipient.email, recipientVars)
+      const personalizedCampaignSubject = applyVars(campaign.subject, recipientVars)
 
       try {
         const res = await fetch('https://api.resend.com/emails', {
@@ -656,7 +804,7 @@ serve(async (req) => {
           body: JSON.stringify({
             from: fromAddress,
             to: recipient.email,
-            subject: campaign.subject,
+            subject: personalizedCampaignSubject,
             html: emailHtml,
             reply_to: campaign.reply_to || undefined
           })
