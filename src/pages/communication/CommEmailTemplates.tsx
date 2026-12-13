@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { 
   Mail, Save, FileText, CheckCircle2, Image as ImageIcon, Palette, 
   Settings, LayoutTemplate, Heart, Eye, Send, Sparkles, Power, Repeat, 
-  Clock, Calendar, RefreshCw, AlertCircle, AlertTriangle, Search, Users, X, Check, Package
+  Clock, Calendar, RefreshCw, AlertCircle, AlertTriangle, Search, Users, X, Check, Package,
+  Copy, Code2, Monitor, Smartphone, QrCode
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { supabase } from '../../lib/supabase';
@@ -42,6 +43,10 @@ export function CommEmailTemplates() {
   const [activeTab, setActiveTab] = useState<'settings' | TemplateType>('settings');
   const [isSaved, setIsSaved] = useState(false);
   const [isManualDispatching, setIsManualDispatching] = useState(false);
+  const [previewTab, setPreviewTab] = useState<'visual' | 'code'>('visual');
+  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [copiedVar, setCopiedVar] = useState<string | null>(null);
+  const [copiedHtml, setCopiedHtml] = useState(false);
 
   // Manual Recipient Selection Modal State
   const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
@@ -583,45 +588,72 @@ export function CommEmailTemplates() {
 
   const currentTemplate = activeTab !== 'settings' ? templates[activeTab as TemplateType] : null;
 
+  const handleCopyVariable = (variable: string) => {
+    navigator.clipboard.writeText(variable);
+    setCopiedVar(variable);
+    setTimeout(() => {
+      setCopiedVar(prev => (prev === variable ? null : prev));
+    }, 1500);
+  };
+
+  const getPreviewBodyHtml = (rawBody?: string) => {
+    const html = rawBody || '<p>O corpo do email aparecerá aqui...</p>';
+    const qrPlaceholder = `
+      <div style="margin: 20px auto; padding: 18px; max-width: 240px; background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 16px; text-align: center;">
+        <div style="width: 88px; height: 88px; margin: 0 auto 10px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: #0f172a; letter-spacing: 0.08em;">QR CODE</div>
+        <div style="font-size: 11px; font-weight: 700; color: #334155;">QR Code Exclusivo</div>
+        <div style="font-size: 10px; color: #64748b; margin-top: 2px;">Gerado automaticamente no envio</div>
+      </div>
+    `;
+    return html.replace(/\{\{qr_code_html\}\}/g, qrPlaceholder);
+  };
+
+  const handleCopyHtml = () => {
+    const html = currentTemplate?.body || '';
+    navigator.clipboard.writeText(html);
+    setCopiedHtml(true);
+    setTimeout(() => setCopiedHtml(false), 1500);
+  };
+
   return (
-    <div className="max-w-[1400px] mx-auto space-y-8 pb-20">
+    <div className="max-w-[1480px] mx-auto space-y-6 pb-20">
       {/* Top Header com Seletor de Abas Limpo */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
-        <div>
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
+        <div className="min-w-0">
           <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-            <Mail className="text-amber-500" size={32} />
-            Comunicação & E-mail
+            <Mail className="text-amber-500 shrink-0" size={30} />
+            <span>Comunicação & E-mail</span>
           </h1>
           <p className="text-slate-500 mt-1 text-sm font-medium">
             Dispare comunicados em massa estilo Mailchimp e gerencie templates de e-mail do sistema.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 shrink-0 w-full lg:w-auto justify-between lg:justify-end">
           {/* Alternador de Abas */}
-          <div className="flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
+          <div className="flex bg-slate-100 p-1 rounded-2xl border border-slate-200/80">
             <button
               onClick={() => setViewMode('campaigns')}
               className={cn(
-                "px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer",
+                "px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap",
                 viewMode === 'campaigns'
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               )}
             >
-              <Send size={15} className={viewMode === 'campaigns' ? "text-amber-500" : "text-slate-400"} />
+              <Send size={15} className={viewMode === 'campaigns' ? "text-amber-500 shrink-0" : "text-slate-400 shrink-0"} />
               Disparo & Campanhas
             </button>
             <button
               onClick={() => setViewMode('templates')}
               className={cn(
-                "px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer",
+                "px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap",
                 viewMode === 'templates'
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               )}
             >
-              <LayoutTemplate size={15} className={viewMode === 'templates' ? "text-indigo-500" : "text-slate-400"} />
+              <LayoutTemplate size={15} className={viewMode === 'templates' ? "text-indigo-500 shrink-0" : "text-slate-400 shrink-0"} />
               Templates do Sistema
             </button>
           </div>
@@ -630,16 +662,16 @@ export function CommEmailTemplates() {
             <button
               onClick={handleSave}
               className={cn(
-                "px-5 py-2.5 rounded-xl font-black flex items-center gap-2 transition-all shadow-md text-xs sm:text-sm cursor-pointer",
+                "px-5 py-2.5 rounded-xl font-black flex items-center gap-2 transition-all shadow-md text-xs sm:text-sm cursor-pointer whitespace-nowrap shrink-0",
                 isSaved 
                   ? "bg-emerald-500 text-white shadow-emerald-500/20" 
                   : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-500/20"
               )}
             >
               {isSaved ? (
-                <><CheckCircle2 size={18} /> Salvo!</>
+                <><CheckCircle2 size={17} /> Salvo!</>
               ) : (
-                <><Save size={18} /> Salvar Template</>
+                <><Save size={17} /> Salvar Template</>
               )}
             </button>
           )}
@@ -649,40 +681,40 @@ export function CommEmailTemplates() {
       {viewMode === 'campaigns' ? (
         <CommEmailCampaigns embedded={true} />
       ) : (
-        <div className="flex flex-col lg:flex-row gap-6 items-stretch">
+        <div className="flex flex-col lg:flex-row gap-5 items-start">
         
         {/* COLUNA 1: Lista de Templates */}
-        <div className="w-full lg:w-64 shrink-0 bg-white rounded-3xl border border-slate-100 p-4 shadow-sm h-fit">
-          <div className="flex items-center gap-2 text-xs font-black text-slate-400 uppercase tracking-widest px-2 mb-4">
-            <Settings size={14} /> Lista de Templates
+        <div className="w-full lg:w-64 xl:w-[270px] shrink-0 bg-white rounded-3xl border border-slate-100 p-3.5 shadow-sm lg:sticky lg:top-6">
+          <div className="flex items-center gap-2 text-[11px] font-black text-slate-400 uppercase tracking-widest px-2.5 mb-3">
+            <Settings size={13} /> Lista de Templates
           </div>
           
           <button
             onClick={() => setActiveTab('settings')}
             className={cn(
-              "w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all text-left text-sm",
+              "w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold transition-all text-left text-[13px] cursor-pointer",
               activeTab === 'settings' 
-                ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" 
+                ? "bg-indigo-50 text-indigo-700 shadow-xs border border-indigo-200/70" 
                 : "text-slate-600 hover:bg-slate-50 border border-transparent"
             )}
           >
-            <Palette size={18} className={activeTab === 'settings' ? "text-indigo-500" : "text-slate-400"} />
-            Marca e Visual
+            <Palette size={16} className={cn("shrink-0", activeTab === 'settings' ? "text-indigo-500" : "text-slate-400")} />
+            <span>Marca e Visual</span>
           </button>
 
-          <div className="my-4 border-t border-slate-100"></div>
+          <div className="my-3 border-t border-slate-100"></div>
 
           <button
             onClick={() => setActiveTab('donation_thank_you')}
             className={cn(
-              "w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-bold transition-all text-left text-sm",
+              "w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl font-bold transition-all text-left text-[13px] cursor-pointer",
               activeTab === 'donation_thank_you' 
-                ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" 
+                ? "bg-indigo-50 text-indigo-700 shadow-xs border border-indigo-200/70" 
                 : "text-slate-600 hover:bg-slate-50 border border-transparent"
             )}
           >
-            <div className="flex items-center gap-2.5 truncate">
-              <Heart size={17} className={activeTab === 'donation_thank_you' ? "text-rose-500" : "text-slate-400"} />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Heart size={16} className={cn("shrink-0", activeTab === 'donation_thank_you' ? "text-rose-500" : "text-slate-400")} />
               <span className="truncate">Agradecimento</span>
             </div>
             <span className={cn(
@@ -698,14 +730,14 @@ export function CommEmailTemplates() {
           <button
             onClick={() => setActiveTab('accountability')}
             className={cn(
-              "w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-bold transition-all text-left text-sm mt-1",
+              "w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl font-bold transition-all text-left text-[13px] mt-1 cursor-pointer",
               activeTab === 'accountability' 
-                ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" 
+                ? "bg-indigo-50 text-indigo-700 shadow-xs border border-indigo-200/70" 
                 : "text-slate-600 hover:bg-slate-50 border border-transparent"
             )}
           >
-            <div className="flex items-center gap-2.5 truncate">
-              <LayoutTemplate size={17} className={activeTab === 'accountability' ? "text-blue-500" : "text-slate-400"} />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <LayoutTemplate size={16} className={cn("shrink-0", activeTab === 'accountability' ? "text-blue-500" : "text-slate-400")} />
               <span className="truncate">Prestação de Contas</span>
             </div>
             <span className={cn(
@@ -721,14 +753,14 @@ export function CommEmailTemplates() {
           <button
             onClick={() => setActiveTab('new_admin_user')}
             className={cn(
-              "w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-bold transition-all text-left text-sm mt-1",
+              "w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl font-bold transition-all text-left text-[13px] mt-1 cursor-pointer",
               activeTab === 'new_admin_user' 
-                ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" 
+                ? "bg-indigo-50 text-indigo-700 shadow-xs border border-indigo-200/70" 
                 : "text-slate-600 hover:bg-slate-50 border border-transparent"
             )}
           >
-            <div className="flex items-center gap-2.5 truncate">
-              <LayoutTemplate size={17} className={activeTab === 'new_admin_user' ? "text-emerald-500" : "text-slate-400"} />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <LayoutTemplate size={16} className={cn("shrink-0", activeTab === 'new_admin_user' ? "text-emerald-500" : "text-slate-400")} />
               <span className="truncate">Novo Usuário</span>
             </div>
             <span className={cn(
@@ -744,14 +776,14 @@ export function CommEmailTemplates() {
           <button
             onClick={() => setActiveTab('new_sponsor')}
             className={cn(
-              "w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-bold transition-all text-left text-sm mt-1",
+              "w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl font-bold transition-all text-left text-[13px] mt-1 cursor-pointer",
               activeTab === 'new_sponsor' 
-                ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" 
+                ? "bg-indigo-50 text-indigo-700 shadow-xs border border-indigo-200/70" 
                 : "text-slate-600 hover:bg-slate-50 border border-transparent"
             )}
           >
-            <div className="flex items-center gap-2.5 truncate">
-              <Heart size={17} className={activeTab === 'new_sponsor' ? "text-amber-500" : "text-slate-400"} />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Heart size={16} className={cn("shrink-0", activeTab === 'new_sponsor' ? "text-amber-500" : "text-slate-400")} />
               <span className="truncate">Apadrinhador</span>
             </div>
             <span className={cn(
@@ -767,14 +799,14 @@ export function CommEmailTemplates() {
           <button
             onClick={() => setActiveTab('new_maintainer')}
             className={cn(
-              "w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-bold transition-all text-left text-sm mt-1",
+              "w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl font-bold transition-all text-left text-[13px] mt-1 cursor-pointer",
               activeTab === 'new_maintainer' 
-                ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" 
+                ? "bg-indigo-50 text-indigo-700 shadow-xs border border-indigo-200/70" 
                 : "text-slate-600 hover:bg-slate-50 border border-transparent"
             )}
           >
-            <div className="flex items-center gap-2.5 truncate">
-              <Heart size={17} className={activeTab === 'new_maintainer' ? "text-blue-500" : "text-slate-400"} />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Heart size={16} className={cn("shrink-0", activeTab === 'new_maintainer' ? "text-blue-500" : "text-slate-400")} />
               <span className="truncate">Mantenedor</span>
             </div>
             <span className={cn(
@@ -790,14 +822,14 @@ export function CommEmailTemplates() {
           <button
             onClick={() => setActiveTab('kit_pickup_invite')}
             className={cn(
-              "w-full flex items-center justify-between px-3.5 py-3 rounded-xl font-bold transition-all text-left text-sm mt-1",
+              "w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl font-bold transition-all text-left text-[13px] mt-1 cursor-pointer",
               activeTab === 'kit_pickup_invite' 
-                ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" 
+                ? "bg-indigo-50 text-indigo-700 shadow-xs border border-indigo-200/70" 
                 : "text-slate-600 hover:bg-slate-50 border border-transparent"
             )}
           >
-            <div className="flex items-center gap-2.5 truncate">
-              <Package size={17} className={activeTab === 'kit_pickup_invite' ? "text-teal-600" : "text-slate-400"} />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Package size={16} className={cn("shrink-0", activeTab === 'kit_pickup_invite' ? "text-teal-600" : "text-slate-400")} />
               <span className="truncate">Retirada de Kit (QR)</span>
             </div>
             <span className={cn(
@@ -812,7 +844,7 @@ export function CommEmailTemplates() {
         </div>
 
         {/* COLUNA 2: Campos do Template */}
-        <div className="flex-1 bg-white rounded-3xl border border-slate-100 p-6 shadow-sm">
+        <div className="flex-1 min-w-0 bg-white rounded-3xl border border-slate-100 p-5 sm:p-6 shadow-sm">
           {activeTab === 'settings' ? (
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
               <div className="flex items-center gap-2 text-xs font-black text-slate-400 uppercase tracking-widest mb-6">
@@ -881,22 +913,22 @@ export function CommEmailTemplates() {
             currentTemplate && (
               <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
                 {/* CARD DE CONTROLE DE DISPARO E AGENDAMENTO */}
-                <div className="bg-gradient-to-br from-slate-50 to-indigo-50/40 border border-slate-200/80 rounded-2xl p-5 mb-7 space-y-4 shadow-sm">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/60">
-                    <div className="flex items-center gap-3">
+                <div className="bg-gradient-to-br from-slate-50 to-indigo-50/40 border border-slate-200/80 rounded-2xl p-4 sm:p-5 mb-7 space-y-4 shadow-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3.5 border-b border-slate-200/60">
+                    <div className="flex items-start gap-3 min-w-0">
                       <div className={cn(
-                        "w-10 h-10 rounded-xl flex items-center justify-center transition-all shadow-sm",
+                        "w-10 h-10 rounded-xl flex items-center justify-center transition-all shadow-sm shrink-0 mt-0.5",
                         currentTemplate.is_active ? "bg-emerald-500 text-white shadow-emerald-500/20" : "bg-slate-200 text-slate-500"
                       )}>
-                        <Power size={20} />
+                        <Power size={19} />
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-sm font-black text-slate-800">
-                            Disparo Automático do E-mail
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-sm font-black text-slate-800 whitespace-nowrap">
+                            Disparo Automático
                           </h4>
                           <span className={cn(
-                            "text-[10px] font-black px-2 py-0.5 rounded-full border",
+                            "text-[10px] font-black px-2 py-0.5 rounded-full border whitespace-nowrap shrink-0",
                             currentTemplate.is_active 
                               ? "bg-emerald-100/70 text-emerald-800 border-emerald-300" 
                               : "bg-slate-200/70 text-slate-600 border-slate-300"
@@ -904,7 +936,7 @@ export function CommEmailTemplates() {
                             {currentTemplate.is_active ? 'ATIVADO' : 'DESLIGADO'}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500 font-medium mt-0.5">
+                        <p className="text-xs text-slate-500 font-medium mt-1 leading-relaxed">
                           {currentTemplate.is_active 
                             ? activeTab === 'accountability'
                               ? 'Este template está ativo e será disparado automaticamente conforme agendamento.'
@@ -914,16 +946,18 @@ export function CommEmailTemplates() {
                                   ? 'Automático no evento: enviado para mantenedores mensais sem criança vinculada, convidando para acessar o site.'
                                   : activeTab === 'donation_thank_you'
                                     ? 'Automático no evento: enviado automaticamente para doações avulsas (não recorrentes).'
-                                    : 'Automático no evento: enviado automaticamente quando um novo usuário é criado.'
+                                    : activeTab === 'kit_pickup_invite'
+                                      ? 'Sob demanda: enviado para convidar apoiadores a retirar seu kit presencialmente com QR Code exclusivo.'
+                                      : 'Automático no evento: enviado automaticamente quando um novo usuário é criado.'
                             : 'Envio automático PAUSADO. Nenhum e-mail será disparado automaticamente para este evento.'}
                         </p>
                       </div>
                     </div>
 
                     {/* BOTÃO LIGAR / DESLIGAR */}
-                    <div className="flex items-center gap-2.5 self-end sm:self-auto bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-xs">
+                    <div className="flex items-center gap-2.5 self-end sm:self-start bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-xs shrink-0 whitespace-nowrap">
                       <span className="text-xs font-bold text-slate-600">
-                        {currentTemplate.is_active ? 'Envio Ligado' : 'Envio Desligado'}
+                        {currentTemplate.is_active ? 'Ligado' : 'Desligado'}
                       </span>
                       <button
                         type="button"
@@ -931,7 +965,7 @@ export function CommEmailTemplates() {
                         aria-checked={currentTemplate.is_active}
                         onClick={() => updateTemplate(activeTab as TemplateType, 'is_active', !currentTemplate.is_active)}
                         className={cn(
-                          "w-12 h-6 flex items-center rounded-full p-0.5 cursor-pointer transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-indigo-400",
+                          "w-11 h-6 flex items-center rounded-full p-0.5 cursor-pointer transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-indigo-400 shrink-0",
                           currentTemplate.is_active ? "bg-emerald-500 justify-end" : "bg-slate-300 justify-start"
                         )}
                         title={currentTemplate.is_active ? 'Clique para desligar' : 'Clique para ligar'}
@@ -1011,7 +1045,7 @@ export function CommEmailTemplates() {
                         type="button"
                         disabled={isManualDispatching}
                         onClick={handleManualAccountabilityDispatch}
-                        className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition-all flex items-center gap-1.5 text-xs shadow-sm hover:shadow disabled:opacity-50 cursor-pointer self-start sm:self-auto"
+                        className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition-all flex items-center gap-1.5 text-xs shadow-sm hover:shadow disabled:opacity-50 cursor-pointer self-start sm:self-auto whitespace-nowrap shrink-0"
                       >
                         {isManualDispatching ? <RefreshCw size={13} className="animate-spin" /> : <Send size={13} />}
                         Disparar Prestação de Contas Agora
@@ -1020,7 +1054,7 @@ export function CommEmailTemplates() {
                       <button
                         type="button"
                         onClick={() => openManualDispatchModal(activeTab)}
-                        className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-all flex items-center gap-1.5 text-xs shadow-sm hover:shadow cursor-pointer self-start sm:self-auto"
+                        className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-all flex items-center gap-1.5 text-xs shadow-sm hover:shadow cursor-pointer self-start sm:self-auto whitespace-nowrap shrink-0"
                       >
                         <Users size={13} />
                         Selecionar e Enviar Manualmente
@@ -1078,20 +1112,30 @@ export function CommEmailTemplates() {
                       <p className="text-xs font-bold text-rose-500 flex items-center gap-1 mb-2">
                         📌 Variáveis disponíveis (clique para copiar):
                       </p>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-1.5">
                         {(activeTab === 'kit_pickup_invite'
                           ? ['{{nome_doador}}', '{{email}}', '{{celular}}', '{{endereco}}', '{{perfil_apoiador}}', '{{parceiro_desde}}', '{{kit_nome}}', '{{kit_descricao}}', '{{qr_code_token}}', '{{qr_code_html}}']
                           : ['{{nome_doador}}', '{{valor_doacao}}', '{{data}}']
-                        ).map(v => (
-                          <button 
-                            key={v}
-                            onClick={() => navigator.clipboard.writeText(v)}
-                            className="text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-full transition-colors border border-slate-200 cursor-pointer"
-                            title="Copiar variável"
-                          >
-                            {v}
-                          </button>
-                        ))}
+                        ).map(v => {
+                          const isCopied = copiedVar === v;
+                          return (
+                            <button 
+                              key={v}
+                              type="button"
+                              onClick={() => handleCopyVariable(v)}
+                              className={cn(
+                                "text-xs font-medium px-2.5 py-1 rounded-full transition-all border cursor-pointer flex items-center gap-1",
+                                isCopied
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-300 font-bold"
+                                  : "text-slate-600 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 border-slate-200"
+                              )}
+                              title="Clique para copiar"
+                            >
+                              {isCopied ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} className="opacity-50" />}
+                              {isCopied ? 'Copiado!' : v}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -1140,68 +1184,157 @@ export function CommEmailTemplates() {
         </div>
 
         {/* COLUNA 3: Visualização (Preview) */}
-        <div className="w-full lg:w-[450px] shrink-0 bg-slate-50/50 rounded-3xl border border-slate-100 p-6 shadow-inner flex flex-col">
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-2 text-xs font-black text-slate-400 uppercase tracking-widest">
-              <Eye size={14} /> Visualização do Template
+        <div className="w-full lg:w-[420px] xl:w-[460px] shrink-0 bg-white rounded-3xl border border-slate-100 p-5 shadow-sm flex flex-col lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2 text-[11px] font-black text-slate-400 uppercase tracking-widest">
+              <Eye size={14} className="text-indigo-500" /> Visualização
             </div>
-            <div className="flex bg-white rounded-lg border border-slate-200 p-0.5 shadow-sm">
-              <button className="px-3 py-1 text-xs font-bold bg-slate-100 text-slate-900 rounded-md">Visualização</button>
-              <button className="px-3 py-1 text-xs font-bold text-slate-400 hover:text-slate-600 rounded-md">Código</button>
-            </div>
-          </div>
 
-          <div className="flex-1 bg-slate-100 rounded-2xl p-4 md:p-8 flex items-start justify-center overflow-y-auto">
-            {/* Corpo do E-mail (Preview) */}
-            <div className="w-full max-w-sm bg-white rounded-xl shadow-md overflow-hidden animate-in fade-in zoom-in-95 duration-500">
-              
-              {/* Header */}
-              <div className="px-8 py-10 flex justify-center border-b border-slate-100">
-                {logoUrl ? (
-                  <img src={logoUrl} alt="Logo" className="h-10 object-contain" />
-                ) : (
-                  <div className="text-xl font-black text-slate-900 tracking-widest">LOGOTIPO</div>
-                )}
-              </div>
-
-              {/* Body */}
-              <div className="px-8 py-10 text-slate-600 text-sm leading-relaxed">
-                {currentTemplate?.heading && (
-                  <h1 
-                    className="text-xl font-extrabold mb-6"
-                    style={{ color: primaryColor }}
+            <div className="flex items-center gap-2">
+              {previewTab === 'visual' && (
+                <div className="flex bg-slate-100 rounded-lg border border-slate-200/80 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('desktop')}
+                    className={cn(
+                      "p-1.5 rounded-md transition-all cursor-pointer",
+                      previewDevice === 'desktop' ? "bg-white text-indigo-600 shadow-xs" : "text-slate-400 hover:text-slate-600"
+                    )}
+                    title="Visualização Desktop"
                   >
-                    {currentTemplate.heading}
-                  </h1>
-                )}
+                    <Monitor size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('mobile')}
+                    className={cn(
+                      "p-1.5 rounded-md transition-all cursor-pointer",
+                      previewDevice === 'mobile' ? "bg-white text-indigo-600 shadow-xs" : "text-slate-400 hover:text-slate-600"
+                    )}
+                    title="Visualização Mobile"
+                  >
+                    <Smartphone size={14} />
+                  </button>
+                </div>
+              )}
 
-                <div 
-                  className="prose prose-sm prose-slate max-w-none"
-                  dangerouslySetInnerHTML={{ __html: currentTemplate?.body || '<p>O corpo do email aparecerá aqui...</p>' }}
-                />
-
-                {(currentTemplate?.has_cta ?? true) && currentTemplate?.cta_text && (
-                  <div className="mt-8 text-center md:text-left">
-                    <a
-                      href={currentTemplate.cta_url || '#'}
-                      className="inline-block px-6 py-3 rounded-lg font-bold text-white text-sm transition-opacity hover:opacity-90"
-                      style={{ backgroundColor: primaryColor }}
-                    >
-                      {currentTemplate.cta_text}
-                    </a>
-                  </div>
-                )}
+              <div className="flex bg-slate-100 rounded-lg border border-slate-200/80 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPreviewTab('visual')}
+                  className={cn(
+                    "px-2.5 py-1 text-xs font-bold rounded-md transition-all cursor-pointer flex items-center gap-1",
+                    previewTab === 'visual' ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
+                  )}
+                >
+                  <Eye size={12} /> Visual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewTab('code')}
+                  className={cn(
+                    "px-2.5 py-1 text-xs font-bold rounded-md transition-all cursor-pointer flex items-center gap-1",
+                    previewTab === 'code' ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
+                  )}
+                >
+                  <Code2 size={12} /> HTML
+                </button>
               </div>
-
-              {/* Footer */}
-              <div className="px-8 py-6 bg-slate-50 border-t border-slate-100 text-center">
-                <p className="text-xs text-slate-400">
-                  © {new Date().getFullYear()} YAH Hope. Todos os direitos reservados.
-                </p>
-              </div>
-
             </div>
           </div>
+
+          {previewTab === 'code' ? (
+            <div className="flex-1 bg-slate-900 rounded-2xl p-4 flex flex-col overflow-hidden min-h-[420px]">
+              <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Código HTML do Corpo</span>
+                <button
+                  type="button"
+                  onClick={handleCopyHtml}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  {copiedHtml ? <><Check size={12} className="text-emerald-400" /> Copiado!</> : <><Copy size={12} /> Copiar HTML</>}
+                </button>
+              </div>
+              <pre className="flex-1 overflow-auto text-xs text-emerald-300 font-mono whitespace-pre-wrap break-all leading-relaxed">
+                {currentTemplate?.body || '<!-- Selecione um template para visualizar o código HTML -->'}
+              </pre>
+            </div>
+          ) : (
+            <div className="flex-1 bg-slate-100/90 rounded-2xl p-3 sm:p-4 flex flex-col items-center overflow-y-auto border border-slate-200/60">
+              {/* Barra de Inbox (Assunto + Preheader) */}
+              {currentTemplate && (
+                <div className={cn(
+                  "w-full bg-white/90 backdrop-blur-xs rounded-xl border border-slate-200/80 px-3.5 py-2.5 mb-3 shadow-xs transition-all",
+                  previewDevice === 'mobile' ? "max-w-[330px]" : "w-full"
+                )}>
+                  <div className="text-[11px] text-slate-400 font-bold uppercase tracking-wider mb-0.5">Caixa de Entrada</div>
+                  <div className="text-xs font-extrabold text-slate-800 truncate">
+                    {currentTemplate.subject || '(Sem assunto)'}
+                  </div>
+                  {currentTemplate.preheader && (
+                    <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                      {currentTemplate.preheader}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Corpo do E-mail (Preview) */}
+              <div className={cn(
+                "w-full bg-white rounded-xl shadow-md border border-slate-200/70 overflow-hidden transition-all duration-300",
+                previewDevice === 'mobile' ? "max-w-[330px]" : "w-full"
+              )}>
+                {/* Header */}
+                <div className="px-6 py-7 flex justify-center border-b border-slate-100 bg-white">
+                  {logoUrl ? (
+                    <img src={logoUrl} alt="Logo" className="h-9 object-contain" />
+                  ) : (
+                    <div className="text-lg font-black text-slate-900 tracking-widest">LOGOTIPO</div>
+                  )}
+                </div>
+
+                {/* Body */}
+                <div className={cn(
+                  "text-slate-600 text-sm leading-relaxed",
+                  previewDevice === 'mobile' ? "px-5 py-6" : "px-7 py-8"
+                )}>
+                  {currentTemplate?.heading && (
+                    <h1 
+                      className="text-xl font-extrabold mb-5 leading-snug"
+                      style={{ color: primaryColor }}
+                    >
+                      {currentTemplate.heading}
+                    </h1>
+                  )}
+
+                  <div 
+                    className="prose prose-sm prose-slate max-w-none prose-p:my-2.5"
+                    dangerouslySetInnerHTML={{ __html: getPreviewBodyHtml(currentTemplate?.body) }}
+                  />
+
+                  {(currentTemplate?.has_cta ?? true) && currentTemplate?.cta_text && (
+                    <div className="mt-7 text-center">
+                      <a
+                        href={currentTemplate.cta_url || '#'}
+                        onClick={(e) => e.preventDefault()}
+                        className="inline-block px-6 py-3 rounded-xl font-bold text-white text-sm transition-opacity hover:opacity-90 shadow-sm"
+                        style={{ backgroundColor: primaryColor }}
+                      >
+                        {currentTemplate.cta_text}
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                {/* Footer */}
+                <div className="px-6 py-5 bg-slate-50 border-t border-slate-100 text-center">
+                  <p className="text-[11px] text-slate-400 font-medium">
+                    © {new Date().getFullYear()} YAH Hope. Todos os direitos reservados.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
         </div>
 
