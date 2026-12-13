@@ -650,27 +650,8 @@ export function Accountability2026() {
               </div>
             </div>
 
-            <div className="flex items-center bg-white p-1 rounded-2xl border border-orange-100 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setSelectedYear('2026')}
-                className={cn(
-                  'px-4 py-1.5 rounded-xl text-xs font-gotham-bold transition-all cursor-pointer',
-                  selectedYear === '2026' ? 'bg-[#F49853] text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
-                )}
-              >
-                {tr('Exercício 2026', 'Fiscal Year 2026')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedYear('all')}
-                className={cn(
-                  'px-4 py-1.5 rounded-xl text-xs font-gotham-bold transition-all cursor-pointer',
-                  selectedYear === 'all' ? 'bg-[#F49853] text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'
-                )}
-              >
-                {tr('Histórico Completo', 'Full History')}
-              </button>
+            <div className="inline-flex items-center px-4 py-1.5 rounded-xl bg-[#F49853] text-white text-xs font-gotham-bold shadow-xs">
+              {tr('Exercício 2026', 'Fiscal Year 2026')}
             </div>
           </div>
         )}
