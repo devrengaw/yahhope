@@ -11,6 +11,7 @@ import {
   AlignCenter, 
   AlignRight, 
   AlignJustify,
+  ArrowUpDown,
   Palette, 
   Image as ImageIcon, 
   Upload, 
@@ -56,6 +57,8 @@ export function RichTextEditor({ content, value, onChange, placeholder, classNam
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [activeFont, setActiveFont] = useState('Inter');
   const [activeSize, setActiveSize] = useState('16px');
+  const [activeParagraphSpacing, setActiveParagraphSpacing] = useState('12px');
+  const [showSpacingMenu, setShowSpacingMenu] = useState(false);
 
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -147,6 +150,81 @@ export function RichTextEditor({ content, value, onChange, placeholder, classNam
       onChange(newContent);
     }
     setActiveSize(size);
+  };
+
+  const paragraphSpacings = [
+    { label: 'Compacto', value: '4px' },
+    { label: 'Normal', value: '12px' },
+    { label: 'Confortável', value: '16px' },
+    { label: 'Amplo', value: '24px' },
+    { label: 'Muito Amplo', value: '32px' }
+  ];
+
+  const applyParagraphSpacing = (spacing: string, applyToAll = false) => {
+    if (!editorRef.current) return;
+    const blockSelector = 'p, div:not(.table-container), h1, h2, h3, h4, blockquote, li';
+
+    if (applyToAll) {
+      const blocks = editorRef.current.querySelectorAll(blockSelector);
+      blocks.forEach(el => {
+        const htmlEl = el as HTMLElement;
+        if (htmlEl.closest('table')) return;
+        htmlEl.style.marginTop = '0px';
+        htmlEl.style.marginBottom = spacing;
+      });
+    } else {
+      restoreSelection();
+      const sel = window.getSelection();
+      const blockTags = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'LI']);
+      const targets: HTMLElement[] = [];
+
+      if (sel && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        const allBlocks = editorRef.current.querySelectorAll(blockSelector);
+        allBlocks.forEach(el => {
+          const htmlEl = el as HTMLElement;
+          if (htmlEl.closest('table')) return;
+          if (range.intersectsNode(htmlEl)) {
+            targets.push(htmlEl);
+          }
+        });
+
+        if (targets.length === 0) {
+          let node: Node | null = range.startContainer;
+          while (node && node !== editorRef.current) {
+            if (node.nodeType === Node.ELEMENT_NODE && blockTags.has((node as HTMLElement).tagName)) {
+              targets.push(node as HTMLElement);
+              break;
+            }
+            node = node.parentNode;
+          }
+        }
+      }
+
+      if (targets.length === 0) {
+        document.execCommand('formatBlock', false, '<p>');
+        const selAfter = window.getSelection();
+        let node: Node | null = selAfter?.anchorNode || null;
+        while (node && node !== editorRef.current) {
+          if (node.nodeType === Node.ELEMENT_NODE && blockTags.has((node as HTMLElement).tagName)) {
+            targets.push(node as HTMLElement);
+            break;
+          }
+          node = node.parentNode;
+        }
+      }
+
+      targets.forEach(el => {
+        el.style.marginTop = '0px';
+        el.style.marginBottom = spacing;
+      });
+    }
+
+    const newContent = editorRef.current.innerHTML;
+    lastContent.current = newContent;
+    onChange(newContent);
+    setActiveParagraphSpacing(spacing);
+    setShowSpacingMenu(false);
   };
 
   const handleInput = () => {
@@ -559,6 +637,55 @@ export function RichTextEditor({ content, value, onChange, placeholder, classNam
         <button type="button" onClick={() => execCommand('justifyFull')} className="p-2 hover:bg-white hover:text-indigo-600 rounded-lg text-slate-500 transition-all border border-transparent hover:border-slate-200" title="Justificar">
           <AlignJustify size={17} />
         </button>
+
+        {/* Paragraph Spacing */}
+        <div className="relative">
+          <button
+            type="button"
+            onMouseDown={saveSelection}
+            onClick={() => setShowSpacingMenu(!showSpacingMenu)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 hover:bg-white hover:text-indigo-600 rounded-lg text-xs font-semibold text-slate-600 transition-all border border-transparent hover:border-slate-200 cursor-pointer"
+            title="Espaçamento entre Parágrafos"
+          >
+            <ArrowUpDown size={15} />
+            <span className="hidden sm:inline">{activeParagraphSpacing}</span>
+            <ChevronDown size={13} />
+          </button>
+
+          {showSpacingMenu && (
+            <div className="absolute top-full left-0 mt-2 w-56 bg-white border border-slate-200 rounded-2xl shadow-2xl z-40 p-2 space-y-1">
+              <div className="px-2.5 py-1 text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                Espaçamento do Parágrafo
+              </div>
+              {paragraphSpacings.map(sp => (
+                <div key={sp.value} className="flex items-center justify-between gap-1">
+                  <button
+                    type="button"
+                    onMouseDown={saveSelection}
+                    onClick={() => applyParagraphSpacing(sp.value, false)}
+                    className={cn(
+                      "flex-1 text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center justify-between",
+                      activeParagraphSpacing === sp.value
+                        ? "bg-indigo-50 text-indigo-700"
+                        : "text-slate-700 hover:bg-slate-50"
+                    )}
+                  >
+                    <span>{sp.label}</span>
+                    <span className="text-[11px] text-slate-400 font-mono">{sp.value}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyParagraphSpacing(sp.value, true)}
+                    className="px-2 py-1.5 rounded-lg text-[10px] font-bold text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer shrink-0"
+                    title={`Aplicar ${sp.value} a todos os parágrafos`}
+                  >
+                    Todos
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="w-[1px] h-6 bg-slate-200 mx-1" />
 
