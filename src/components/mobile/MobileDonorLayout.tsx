@@ -161,10 +161,10 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans select-none">
       {/* Top Header Responsivo: Mobile & Desktop */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 pt-safe transition-all shadow-xs">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-18 lg:h-20 flex items-center justify-between gap-4">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-18 lg:h-20 flex items-center justify-between gap-3 lg:gap-4">
           
           {/* Logo & Tag YAH Hope */}
-          <div className="flex items-center gap-4 xl:gap-6 min-w-0">
+          <div className="flex items-center gap-3 xl:gap-5 flex-1 min-w-0">
             <Link 
               to="/portal/dashboard" 
               className="flex items-center gap-3 shrink-0 group outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/50 rounded-2xl p-1 -m-1"
@@ -174,7 +174,7 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
                 alt="YAH Hope" 
                 className="h-9 lg:h-10 w-auto shrink-0 object-contain group-hover:opacity-90 transition-opacity"
               />
-              <div className="hidden sm:block lg:hidden 2xl:block border-l border-slate-200/80 pl-3 shrink-0">
+              <div className="hidden sm:block lg:hidden border-l border-slate-200/80 pl-3 shrink-0">
                 <span className="text-[10px] font-gotham-bold text-[#F49853] uppercase tracking-widest leading-none flex items-center gap-1.5 whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#F49853] animate-pulse shrink-0"></span>
                   {tr('Portal do Mantenedor', 'Supporter Portal')}
@@ -183,7 +183,7 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
             </Link>
 
             {/* Menu de Navegação Superior (Desktop lg:flex) */}
-            <nav className="hidden lg:flex items-center gap-1">
+            <nav className="hidden lg:flex items-center gap-1 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-1">
               {navItems.map((item) => {
                 const active = isActive(item.path);
                 const Icon = item.icon;
@@ -191,7 +191,7 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
                   <Link
                     key={item.path}
                     to={item.path}
-                    className={`px-2.5 xl:px-3 py-2 rounded-xl text-xs font-gotham-bold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/50 ${
+                    className={`px-2.5 py-2 rounded-xl text-xs font-gotham-bold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/50 ${
                       active
                         ? 'bg-orange-50/90 text-[#F49853] shadow-xs ring-1 ring-orange-200/60'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
@@ -206,16 +206,17 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
           </div>
 
           {/* Ações da Direita: Visitar Site, Notificação e Perfil */}
-          <div className="flex items-center gap-2 xl:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Atalho para Área Administrativa (se for admin, staff ou colaborador) */}
             {canAccessAdminArea && (
               <Link
                 to={adminAreaRoute}
                 title={tr('Área Administrativa', 'Admin Area')}
-                className="hidden sm:flex items-center gap-1.5 text-xs font-gotham-bold text-slate-700 hover:text-white bg-slate-100 hover:bg-slate-900 px-2.5 xl:px-3 py-2 rounded-xl whitespace-nowrap shrink-0 transition-all shadow-xs"
+                className="hidden sm:flex items-center gap-1.5 text-xs font-gotham-bold text-slate-700 hover:text-white bg-slate-100 hover:bg-slate-900 px-2.5 py-2 rounded-xl whitespace-nowrap shrink-0 transition-all shadow-xs"
               >
                 <ShieldCheck size={14} className="text-[#F49853] shrink-0" />
-                <span className="lg:hidden xl:inline">{tr('Área Administrativa', 'Admin Area')}</span>
+                <span className="lg:hidden 2xl:inline">{tr('Área Administrativa', 'Admin Area')}</span>
+                <span className="hidden lg:inline 2xl:hidden">Admin</span>
               </Link>
             )}
 
@@ -223,10 +224,10 @@ export function MobileDonorLayout({ children }: { children?: React.ReactNode }) 
             <Link
               to="/"
               title={tr('Site Principal', 'Main Website')}
-              className="hidden lg:flex items-center gap-1.5 text-xs font-gotham-bold text-slate-500 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/80 px-2.5 xl:px-3 py-2 rounded-xl whitespace-nowrap shrink-0 transition-all"
+              className="hidden lg:flex items-center gap-1.5 text-xs font-gotham-bold text-slate-500 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/80 px-2.5 py-2 rounded-xl whitespace-nowrap shrink-0 transition-all"
             >
-              <span className="hidden xl:inline">{tr('Site Principal', 'Main Website')}</span>
-              <ExternalLink size={13} className="shrink-0" />
+              <span className="hidden 2xl:inline">{tr('Site Principal', 'Main Website')}</span>
+              <ExternalLink size={14} className="shrink-0" />
             </Link>
 
             <LanguageSwitcher className="shrink-0" />

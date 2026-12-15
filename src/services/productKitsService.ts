@@ -102,6 +102,25 @@ export function pickDefaultKitForPerson(
   return ambosKit ? ambosKit.id : activeKits[0].id;
 }
 
+/**
+ * Normalizes a phone number and builds a wa.me URL to open a WhatsApp conversation.
+ * Defaults to Brazil (+55) when no explicit '+' international prefix is provided.
+ */
+export function buildWhatsAppUrl(phone?: string | null): string | null {
+  if (!phone) return null;
+  const trimmed = phone.trim();
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) return null;
+
+  const fullDigits = trimmed.startsWith('+')
+    ? digits
+    : digits.startsWith('55') && digits.length >= 12
+    ? digits
+    : `55${digits}`;
+
+  return `https://wa.me/${fullDigits}`;
+}
+
 // ==================== CRUD DE KITS ====================
 
 export async function listProductKits(): Promise<ProductKit[]> {

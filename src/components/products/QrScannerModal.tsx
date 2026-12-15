@@ -3,6 +3,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { X, Camera, Search, CheckCircle2, AlertCircle, Package, User, Mail, Phone, MapPin, Calendar } from 'lucide-react';
 import {
   KitDistribution,
+  buildWhatsAppUrl,
   findDistributionByQrToken,
   markKitAsDelivered,
 } from '../../services/productKitsService';
@@ -261,13 +262,31 @@ export function QrScannerModal({
                 {foundItem.email && (
                   <div className="flex items-center gap-2">
                     <Mail size={13} className="text-slate-400" />
-                    <span>{foundItem.email}</span>
+                    <a
+                      href={`mailto:${foundItem.email}`}
+                      className="hover:text-blue-600 hover:underline transition-colors"
+                      title="Enviar e-mail"
+                    >
+                      {foundItem.email}
+                    </a>
                   </div>
                 )}
                 {foundItem.phone && (
                   <div className="flex items-center gap-2">
                     <Phone size={13} className="text-slate-400" />
-                    <span>{foundItem.phone}</span>
+                    {buildWhatsAppUrl(foundItem.phone) ? (
+                      <a
+                        href={buildWhatsAppUrl(foundItem.phone)!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-emerald-600 hover:underline transition-colors"
+                        title="Abrir conversa no WhatsApp"
+                      >
+                        {foundItem.phone}
+                      </a>
+                    ) : (
+                      <span>{foundItem.phone}</span>
+                    )}
                   </div>
                 )}
                 {foundItem.address && (

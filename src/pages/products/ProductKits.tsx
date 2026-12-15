@@ -25,6 +25,7 @@ import {
   KitDistribution,
   KitTargetAudience,
   ProductKit,
+  buildWhatsAppUrl,
   createManualKitDistribution,
   createProductKit,
   deleteKitDistribution,
@@ -613,7 +614,9 @@ export function ProductKits() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredDistributions.map((item) => (
+                {filteredDistributions.map((item) => {
+                  const whatsappUrl = buildWhatsAppUrl(item.phone);
+                  return (
                   <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                     {/* Nome, Email, Celular */}
                     <td className="py-3.5 px-4 align-top">
@@ -621,13 +624,31 @@ export function ProductKits() {
                       {item.email && (
                         <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                           <Mail size={12} className="text-slate-400 shrink-0" />
-                          <span>{item.email}</span>
+                          <a
+                            href={`mailto:${item.email}`}
+                            className="hover:text-blue-600 hover:underline transition-colors"
+                            title="Enviar e-mail"
+                          >
+                            {item.email}
+                          </a>
                         </div>
                       )}
                       {item.phone && (
                         <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                           <Phone size={12} className="text-slate-400 shrink-0" />
-                          <span>{item.phone}</span>
+                          {whatsappUrl ? (
+                            <a
+                              href={whatsappUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="hover:text-emerald-600 hover:underline transition-colors"
+                              title="Abrir conversa no WhatsApp"
+                            >
+                              {item.phone}
+                            </a>
+                          ) : (
+                            <span>{item.phone}</span>
+                          )}
                         </div>
                       )}
                     </td>
@@ -793,7 +814,8 @@ export function ProductKits() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
